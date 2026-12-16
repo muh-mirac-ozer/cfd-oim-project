@@ -1,0 +1,1010 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage[scaled=0.92]{helvet}
+\usepackage{courier}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{multirow}
+\usepackage{setspace}
+\usepackage{hyperref}
+
+\hypersetup{
+  colorlinks=true,
+  allcolors=black
+}
+
+\newtheorem{proposition}{Proposition}
+
+\onehalfspacing
+\emergencystretch=1.8em
+
+\title{\textbf{Quantized Sparse Dual-Modulated Oscillator Ising Machines for Discrete Fluid Topology Optimization: Stability Bounds, 3D Cross-Validation, and Hardware-Level Profiling}}
+
+\author{
+  Muhammed Mira\c{c} \"{O}zer\thanks{Correspondence: \texttt{mmiracozer@aydin.edu.tr}; ORCID: \texttt{0000-0002-8899-3953}.} \\
+  \small Faculty of Applied Sciences, Istanbul Aydin University, Istanbul, Turkey
+}
+
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Internal fluid topology optimization under Brinkman penalization relies predominantly on continuous density relaxation, which retains intermediate porous cells during iteration and frequently degrades hydraulic performance after projection onto a binary solid--fluid geometry. Formulating each outer update directly over binary variables avoids gray cells by construction, yet enforcing a global fluid volume constraint inside a quadratic unconstrained binary optimization (QUBO) model introduces an $O(N^2)$ all-to-all coupling graph that traps stochastic annealers and cannot map onto planar physical Ising hardware. This paper develops a Sparse Dual-Modulated Quantized Oscillator Ising Machine with delayed proximal damping (\texttt{SDM-QOIM-Prox}), coupled to a compiled continuous adjoint Navier--Stokes solver in OpenFOAM. By shifting both the global volume constraint (via scalar dual bisection on a uniform bias $\mu$) and a binary proximal trust-region penalty strictly into the linear local field $h_i$, the coupling matrix $J_{ij}$ stays 4-nearest-neighbor ($O(N)$ edges), reducing interconnect counts by $105.0\times$ to $612.5\times$ on standard 2D grids. Across 360 paired subproblems extracted from 12 real adjoint sensitivity fields and compared against exact HiGHS MILP baselines, dense QUBO simulated annealing exhibits a 92.66\% median optimality gap, whereas 4-bit, 6-bit, and 8-bit SDM-QOIM obtain 1.48\%, 2.05\%, and 2.27\% median gaps, matching 64-bit floating-point dynamics ($p_{\mathrm{Holm}} \ge 0.559$ for 6- and 8-bit), while 3-bit quantization collapses to a 20.88\% gap ($p_{\mathrm{Holm}} = 3.29\times 10^{-52}$). Exhaustive $2^N$ spectral analysis explains this threshold analytically: at $b \le 3$ bits, symmetric mid-tread rounding zeroes the perimeter coupling ($\hat{J}_{ij}=0$), producing up to 96.00\% low-energy rank inversion, whereas $b \ge 4$ preserves exact ground states on all extracted patches. In 404 closed-loop 2D coupled OpenFOAM runs, delayed proximal damping reduces pipe-bend binary power dissipation by 38.80\% ($Re=20$) and 80.48\% ($Re=100$) relative to thresholded RAMP-SIMP ($p_{\mathrm{Holm}} = 7.63\times 10^{-6}$), and lowers double-pipe $Re=100$ dissipation by 35.60\% (6-bit) relative to undamped updates; remaining port-neck pinching in 2--3 of 10 low-Reynolds ($Re=20$) double-pipe seeds is reported explicitly. Spatial grid refinement ($1\times\text{--}3\times$, 27 solves) and Brinkman-free 3D solid-wall cross-validation between OpenFOAM and SimScale confirm a 68.72\%--74.00\% 3D pressure-drop reduction on the $Re=100$ pipe bend. At the physical hardware boundary, 100~kHz \texttt{2N3904} differential LC oscillator SPICE simulations settle in 182.0--192.0~$\mu$s at 9.20--9.72~$\mu$J per 8-spin patch (100\% accuracy at 1\% component tolerance, falling to 33.3\%--40.0\% at 5\% tolerance due to LC tank detuning), requiring $1{,}101\times\text{--}1{,}163\times$ less energy than fixed-point OIM execution (10,701.5~$\mu$J) measured directly on a 16~MHz 8-bit embedded RISC microcontroller.
+\end{abstract}
+
+\noindent\textbf{Keywords:} Fluid topology optimization; Brinkman penalization; Continuous adjoint; Oscillator Ising machine; Weight quantization; Sparse QUBO; Proximal trust region; Embedded hardware profiling.
+
+\section{Introduction and Literature Review}
+\label{sec:intro}
+
+\subsection{Continuous and Discrete Formulations in Fluid Topology Optimization}
+
+Topology optimization allocates fluid and solid phases inside a fixed design volume to minimize pressure drop, viscous power dissipation, or thermal resistance subject to governing partial differential equations and volume bounds \cite{borrvall2003,bendsoe2003,alexandersen2020}. Borrvall and Petersson \cite{borrvall2003} introduced the porous-medium Brinkman penalization model for Stokes flow by adding a Darcy resistance term $\alpha(\gamma)\mathbf{u}$ to the momentum balance, with mathematical well-posedness and porous-limit properties examined by Evgrafov \cite{evgrafov2005}. Gersborg-Hansen et al.\ \cite{gersborg2005} and Olesen et al.\ \cite{olesen2006} extended this formulation to steady incompressible Navier--Stokes flows, while Guest and Pr\'{e}vost \cite{guest2006} formulated Darcy--Stokes finite-element discretizations to suppress spurious pressure modes along solid boundaries. Later studies applied Brinkman-based topology optimization to microfluidic mixers \cite{andreasen2009}, unsteady flows \cite{kreissl2011,deng2011}, lattice Boltzmann solvers \cite{pingen2007}, conjugate heat transfer \cite{yaji2015,dbouk2017}, and turbulent Reynolds-averaged Navier--Stokes (RANS) ducts \cite{papoutsis2016,dilgen2018}. For internal three-dimensional passages, Othmer \cite{othmer2008} derived continuous adjoint Navier--Stokes equations with power-loss outlet conditions and the Adjoint Transpose Convection (ATC) term, making finite-volume sensitivity computation practical inside OpenFOAM \cite{weller1998,papoutsis2016}.
+
+Density-based fluid topology optimization depends almost universally on continuous material interpolation between fluid ($\gamma=1$) and solid ($\gamma=0$), most often via the convex Rational Approximation of Material Properties (RAMP) function \cite{stolpe2001} paired with gradient optimizers such as the Method of Moving Asymptotes (MMA) \cite{svanberg1987}. Regularization through density or Helmholtz filtering \cite{sigmund2007,lazarov2011} and Heaviside projection continuation \cite{wang2011,sigmund2013} mitigates checkerboards and mesh dependence. Even under steep continuation, however, intermediate gray cells ($\gamma \in (0,1)$) persist during iteration and absorb artificial Darcy seepage in high-shear boundary layers. Once the continuous solution is thresholded to a binary geometry ($\gamma \in \{0,1\}$) for fabrication or body-fitted meshing, sharp wall shifts frequently leave detached corner recirculation pockets, narrowed throats, or degraded pressure-drop performance relative to the unthresholded porous solution \cite{alexandersen2020}. Boundary-tracking approaches such as level-set evolution \cite{challis2009,yaji2015} and cut finite elements \cite{villanueva2017} preserve crisp boundaries, but limit free topological nucleation and introduce reinitialization or cut-cell conditioning overhead.
+
+Direct binary formulations eliminate intermediate porosity by enforcing $x_k \in \{0,1\}$ at every design step. In structural compliance problems, sequential integer linear programming (SILP) \cite{svanberg2007,liang2019}, Topology Optimization of Binary Structures (TOBS) \cite{sivapuram2018}, and branch-and-bound methods \cite{stolpe2016} produce binary designs without post-processing projection. Extending exact integer programming to coupled Navier--Stokes grids encounters a sharp combinatorial barrier. Pairing a linearized adjoint sensitivity objective with a 4-nearest-neighbor perimeter penalty and an exact volume cardinality constraint $\sum_{k=1}^N x_k = V^*$ yields a cardinality-constrained Ising spin-glass / Minimum Bisection problem, which is NP-hard in general \cite{garey1976,barahona1982,lucas2014}. Modern dual-simplex and branch-and-cut MILP engines such as HiGHS \cite{huangfu2018} can certify global optimality on coarse 2D lattices, yet worst-case solve times fluctuate by orders of magnitude across outer CFD iterations whenever adjoint sensitivities become nearly uniform across competing channel branches.
+
+\subsection{Ising Formulations, Physical Oscillator Solvers, and Quantization Limits}
+
+Quadratic Unconstrained Binary Optimization (QUBO) provides a standard representation for NP-hard combinatorial problems \cite{lucas2014,glover2019} that maps directly onto specialized Ising hardware \cite{mohseni2022}. Early heuristic solvers relied on stochastic Simulated Annealing (SA) \cite{kirkpatrick1983}, whereas recent hardware accelerators exploit continuous-time physical dynamics, including optical Coherent Ising Machines (CIMs) \cite{inagaki2016,mcmahon2016,honjo2021}, digital Simulated Bifurcation (SB) \cite{goto2019,goto2021}, and room-temperature electronic Oscillator-based Ising Machines (OIMs) \cite{wang2019,chou2019,wang2021}. Rooted in the coupled-oscillator synchronization theory of Adler \cite{adler1946}, Kuramoto \cite{kuramoto1984}, and subharmonic injection locking in integrated circuits \cite{razavi2004}, OIMs map binary spins $s_i \in \{-1,+1\}$ onto the bistable phases $\phi_i \in \{0,\pi\}$ of mutually coupled nonlinear oscillators stabilized by Second-Harmonic Injection Locking (SHIL). Hardware OIM demonstrations span discrete LC circuits \cite{chou2019}, reconfigurable laboratory arrays \cite{bashar2020}, coupled phase-transition nano-oscillators \cite{dutta2021}, and integrated CMOS ring-oscillator fabrics scaling from 48 all-to-all nodes to 1,968 sparse lattice nodes \cite{ahmed2021,moy2022,lo2023}.
+
+Integrating physical OIM architectures into PDE-constrained fluid topology optimization exposes three engineering gaps that current literature does not address. First, standard QUBO embeddings enforce global equality constraints $\sum_k x_k = V^*$ via a quadratic penalty $\lambda_V (\sum_k x_k - V^*)^2$ \cite{lucas2014,glover2019}. That term creates an $O(N^2)$ complete graph with $N(N-1)/2$ dense anti-ferromagnetic edges ($2.88\times 10^6$ edges on a $60\times 40$ mesh), swamping local adjoint gradients and violating the nearest-neighbor wiring constraints of planar oscillator chips \cite{moy2022,lo2023}. Second, physical OIM arrays store coupling weights $J_{ij}$ and local fields $h_i$ at finite bit resolution (typically 3 to 5 bits in integrated CMOS prototypes \cite{moy2022,lo2023}) and operate under nonzero passive component tolerances. Neither the minimum weight bit depth needed to preserve ground states on real Navier--Stokes adjoint spectra nor the separate sensitivity to coupling resistance mismatch versus LC tank resonant frequency detuning has been established analytically or experimentally. Third, hard-binary switching inside a closed Navier--Stokes loop lacks the step damping of continuous move limits, allowing diagonal cross-bridging or channel pinching in multi-port geometries; in addition, porous Brinkman evaluations must be checked against Brinkman-free 3D solid-wall CFD across independent solvers and benchmarked directly against measured embedded digital execution to substantiate hardware energy figures.
+
+\subsection{Literature Synthesis and Research Scope}
+
+Table~\ref{tab:lit_comparison} compares representative fluid topology optimization, discrete binary optimization, and physical OIM studies against the present work. Rather than studying fluid mechanics or Ising circuits in isolation, this work develops a unified algorithmic, analytical, CFD, and hardware-level method termed Sparse Dual-Modulated Quantized OIM with Proximal Damping (\texttt{SDM-QOIM-Prox}). First, we replace the dense $O(N^2)$ volume penalty with scalar dual modulation on a uniform bias $\mu$ (proving monotonicity of fluid volume in $\mu$) and damp outer binary steps with a delayed proximal trust-region penalty \cite{rockafellar1976,parikh2014} paired with exponential moving average (EMA) sensitivity smoothing. Because binary indicators obey $x_i^2 = x_i$, the proximal term linearizes strictly into the local field $h_i$, keeping the coupling graph strictly 4-nearest-neighbor ($O(N)$ edges) with zero added interconnects. Second, using a compiled continuous adjoint OpenFOAM solver verified against central finite differences, we combine 360 paired real-field subproblem benchmarks with exhaustive $2^N$ spectral enumeration to derive and prove a sharp 4-bit sufficiency threshold and the exact mechanism of 3-bit dead-zone collapse ($\hat{J}_{ij}=0$). Third, we conduct an ablation across 404 coupled 2D OpenFOAM optimizations (90$^\circ$ pipe bend and double pipe at $Re \in \{20,100\}$), 27 mesh-refinement solves ($1\times\text{--}3\times$), and Brinkman-free 3D solid-wall (\texttt{noSlip}) cross-validation between OpenFOAM and SimScale, documenting both hydraulic gains and low-$Re$ multi-port failure boundaries. Fourth, we test extracted real CFD patches using MATLAB Lyapunov/SHIL Hessian analysis, 120-run transistor-level 100~kHz \texttt{2N3904} LC oscillator LTspice Monte Carlo simulations (0\%, 1\%, and 5\% RLC tolerances), and real-time fixed-point execution on a 16~MHz 8-bit embedded RISC microcontroller (32~KB Flash, 2~KB SRAM), establishing quantitative energy ratios and passive tolerance bounds.
+
+\begin{table}[htbp]
+\centering
+\caption{Positioning of representative fluid topology optimization, discrete binary optimization, and physical Oscillator Ising Machine (OIM) studies relative to the present formulation.}
+\label{tab:lit_comparison}
+\setlength{\tabcolsep}{4pt}
+\scriptsize
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lllllll}
+\toprule
+Study & Flow Physics & Design Space & Volume Handling & Coupling / Solver & Weight Precision & 3D / Hardware Verification \\
+\midrule
+Borrvall \& Petersson \cite{borrvall2003} & 2D Stokes (Brinkman) & Continuous $\gamma\in[0,1]$ & Linear bound (MMA) & Gradient (continuous) & FP64 & 2D porous only \\
+Gersborg-Hansen et al.\ \cite{gersborg2005} & 2D Navier--Stokes & Continuous (RAMP) & Linear bound (MMA) & Gradient (continuous) & FP64 & 2D porous only \\
+Othmer \cite{othmer2008} & 3D Laminar / RANS & Continuous adjoint & Surface / volume & Continuous adjoint & FP64 & 3D ducted CFD \\
+Dilgen et al.\ \cite{dilgen2018} & 2D/3D Turbulent NS & Continuous (RAMP) & Linear bound (MMA) & Auto-diff.\ adjoint & FP64 & 3D porous CFD \\
+Sivapuram \& Picelli \cite{sivapuram2018} & Structural compliance & Binary $\{0,1\}$ & Linear constraint & Exact ILP (TOBS) & FP64 & Software only \\
+Liang \& Cheng \cite{liang2019} & Structural compliance & Binary $\{0,1\}$ & Linear constraint & Sequential ILP & FP64 & Software only \\
+Wang \& Roychowdhury \cite{wang2019,wang2021} & Synthetic Max-Cut & Binary spins $\{-1,+1\}$ & Unconstrained & Coupled OIM + SHIL & Continuous / discrete & SPICE (synthetic graphs) \\
+Moy et al.\ \cite{moy2022}; Lo et al.\ \cite{lo2023} & Synthetic graphs & Binary spins $\{-1,+1\}$ & Unconstrained & CMOS ring-osc.\ OIM & 3--5 bit on-chip & Silicon ASIC (no PDE loop) \\
+Dense QUBO SA (baseline) & 2D NS Adjoint & Binary $\{0,1\}$ & Quadratic $O(N^2)$ & All-to-all SA & FP64 & 2D subproblems only \\
+\textbf{Present Study (SDM-QOIM-Prox)} & \textbf{2D/3D NS Adjoint} & \textbf{Binary $\{0,1\}$} & \textbf{Dual $\mu$ + Prox.\ ($h_i$)} & \textbf{4-neighbor $O(N)$ OIM} & \textbf{3--8 bit + Bound} & \textbf{3D OF/SimScale + SPICE + 8-bit MCU} \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\section{Mathematical Formulation and Theoretical Analysis}
+\label{sec:formulation}
+
+\subsection{Primal Brinkman--Navier--Stokes Model and Continuous Adjoint Derivation}
+
+Let $\Omega \subset \mathbb{R}^2$ denote a bounded internal-flow design domain partitioned into $N = N_x \times N_y$ uniform finite-volume cells with boundary $\partial\Omega = \Gamma_{\mathrm{in}} \cup \Gamma_{\mathrm{out}} \cup \Gamma_{\mathrm{wall}}$. Each cell $k \in \{1,\dots,N\}$ carries a binary indicator $x_k \in \{0,1\}$, where $x_k = 1$ represents fluid and $x_k = 0$ represents solid. Solid cells are penalized via linear Brinkman Darcy drag \cite{borrvall2003}:
+\begin{equation}
+  \alpha(x_k) = \alpha_{\max}(1 - x_k),
+  \label{eq:brinkman_alpha}
+\end{equation}
+with $\alpha_{\max} = 10^4\text{ s}^{-1}$ enforcing near-impermeability during binary evaluation. For steady, incompressible, laminar flow with density $\rho = 1\text{ kg/m}^3$ and kinematic viscosity $\nu$, the primal velocity $\mathbf{u}$ and kinematic pressure $p$ satisfy
+\begin{align}
+  R_u(\mathbf{u}, p, \alpha) &\triangleq (\mathbf{u} \cdot \nabla)\mathbf{u} - \nu \nabla^2 \mathbf{u} + \alpha(x)\mathbf{u} + \nabla p = \mathbf{0} \quad \text{in } \Omega, \label{eq:primal_mom} \\
+  R_p(\mathbf{u}) &\triangleq -\nabla \cdot \mathbf{u} = 0 \quad \text{in } \Omega, \label{eq:primal_cont}
+\end{align}
+subject to Dirichlet inflow $\mathbf{u} = \mathbf{u}_{\mathrm{in}}$ on $\Gamma_{\mathrm{in}}$, zero kinematic pressure $p = 0$ and $(\mathbf{n}\cdot\nabla)\mathbf{u} = \mathbf{0}$ on $\Gamma_{\mathrm{out}}$, and no-slip walls $\mathbf{u} = \mathbf{0}$ on $\Gamma_{\mathrm{wall}}$.
+
+The design objective minimizes total mechanical power loss across the open boundaries \cite{othmer2008}:
+\begin{equation}
+  J(\mathbf{u}, p) = -\int_{\Gamma_{\mathrm{in}} \cup \Gamma_{\mathrm{out}}} \left( p + \frac{1}{2}\|\mathbf{u}\|^2 \right) (\mathbf{u} \cdot \mathbf{n})\,dS,
+  \label{eq:objective_J}
+\end{equation}
+where $\mathbf{n}$ is the outward unit normal. At finite Reynolds numbers ($Re = 20$ and $Re = 100$), convection makes Eqs.~\eqref{eq:primal_mom}--\eqref{eq:primal_cont} non-self-adjoint. Introducing adjoint velocity $\mathbf{u}_a$ and adjoint pressure $p_a$, the augmented fluid Lagrangian is \cite{othmer2008,papoutsis2016}
+\begin{equation}
+  \mathcal{L}_{\mathrm{CFD}}(\mathbf{u}, p, \mathbf{u}_a, p_a, \alpha) = J(\mathbf{u}, p) + \int_{\Omega} \mathbf{u}_a \cdot R_u(\mathbf{u}, p, \alpha)\,d\Omega + \int_{\Omega} p_a R_p(\mathbf{u})\,d\Omega.
+  \label{eq:cfd_lagrangian}
+\end{equation}
+Taking the first variation $\delta \mathcal{L}_{\mathrm{CFD}}$ with respect to state perturbations $(\delta \mathbf{u}, \delta p)$ and integrating the convective, viscous, and pressure-gradient terms by parts via Green's identity gives
+\begin{equation}
+  \begin{aligned}
+  \delta_{\mathbf{u},p} \mathcal{L}_{\mathrm{CFD}} &= \int_{\Omega} \delta \mathbf{u} \cdot \left[ -(\mathbf{u}\cdot\nabla)\mathbf{u}_a - (\nabla\mathbf{u})^T\mathbf{u}_a - \nu \nabla^2 \mathbf{u}_a + \alpha \mathbf{u}_a + \nabla p_a \right] d\Omega \\
+  &\quad + \int_{\Omega} \delta p \left( -\nabla \cdot \mathbf{u}_a \right) d\Omega + \int_{\partial\Omega} \mathcal{B}(\mathbf{u}, p, \mathbf{u}_a, p_a; \delta\mathbf{u}, \delta p)\,dS,
+  \end{aligned}
+  \label{eq:cfd_variation}
+\end{equation}
+where $\mathcal{B}$ gathers all boundary flux variations. Setting the interior volume integrals in Eq.~\eqref{eq:cfd_variation} to zero produces the continuous adjoint Navier--Stokes system containing the Adjoint Transpose Convection (ATC) term $-(\nabla\mathbf{u})^T \mathbf{u}_a$:
+\begin{align}
+  -(\mathbf{u} \cdot \nabla)\mathbf{u}_a - (\nabla \mathbf{u})^T \mathbf{u}_a - \nu \nabla^2 \mathbf{u}_a + \alpha(x)\mathbf{u}_a + \nabla p_a &= \mathbf{0} \quad \text{in } \Omega, \label{eq:adj_mom} \\
+  \nabla \cdot \mathbf{u}_a &= 0 \quad \text{in } \Omega. \label{eq:adj_cont}
+\end{align}
+Vanishing of $\mathcal{B}$ enforces $\mathbf{u}_a = \mathbf{0}$ on $\Gamma_{\mathrm{wall}} \cup \Gamma_{\mathrm{in}}$ (where $\delta\mathbf{u} = \mathbf{0}$) and Othmer's power-loss adjoint outlet conditions on $\Gamma_{\mathrm{out}}$ (where $\delta p = 0$):
+\begin{align}
+  p_a &= \mathbf{u}_a \cdot \mathbf{u} + u_{a,n} u_n + \nu (\mathbf{n}\cdot\nabla)u_{a,n} - \left(p + \frac{1}{2}\|\mathbf{u}\|^2\right) - u_n^2, \label{eq:adj_bc_p} \\
+  \mathbf{u}_{a,\tau} &= \frac{1}{u_n}\left(\nu (\mathbf{n}\cdot\nabla)\mathbf{u}_{a,\tau} + u_n \mathbf{u}_\tau\right), \quad u_{a,n} = -u_n \text{ (via flux consistency)}, \label{eq:adj_bc_u}
+\end{align}
+where $n$ and $\tau$ denote normal and tangential outlet components. When Eqs.~\eqref{eq:primal_mom}--\eqref{eq:primal_cont} and \eqref{eq:adj_mom}--\eqref{eq:adj_bc_u} hold, differentiating Eq.~\eqref{eq:cfd_lagrangian} with respect to cell impermeability $\alpha_k$ yields the discrete sensitivity
+\begin{equation}
+  \frac{\partial J}{\partial \alpha_k} = \int_{\Omega_k} (\mathbf{u}_a \cdot \mathbf{u})\,d\Omega \approx (\mathbf{u}_a \cdot \mathbf{u})_k V_k,
+  \label{eq:adj_sens}
+\end{equation}
+where $V_k$ is the volume of cell $k$. Since $\partial \alpha_k / \partial x_k = -\alpha_{\max}$, setting $c_k = -\partial J / \partial \alpha_k$ and applying quantile scaling maps sensitivities onto a dimensionless linear cost vector $\tilde{c}_k \in [-1,1]$ in which negative values favor fluid placement ($x_k = 1$).
+
+For reference comparison against continuous relaxation, the standard RAMP-SIMP baseline replaces Eq.~\eqref{eq:brinkman_alpha} with the smooth convex interpolation \cite{stolpe2001,gersborg2005}
+\begin{equation}
+  \alpha_{\mathrm{RAMP}}(\gamma_k) = \alpha_{\max} \frac{q(1 - \gamma_k)}{q + \gamma_k}, \quad \gamma_k \in [0,1],
+  \label{eq:ramp_interp}
+\end{equation}
+where $q > 0$ controls penalization curvature, updated by Optimality Criteria steps under spatial density filtering and projected onto $\{0,1\}^N$ at the target fluid volume $V^*$ for final binary evaluation.
+
+\subsection{Cardinality-Constrained Binary Subproblem, Exact MILP Linearization, and Interconnect Scaling}
+
+At outer CFD iteration $t$, the discrete binary update solves
+\begin{equation}
+  \min_{\mathbf{x} \in \{0,1\}^N} \; F(\mathbf{x}) = \sum_{k=1}^{N} c_{\mathrm{eff},k}^{(t)} x_k + w_{\mathrm{perim}} \sum_{(i,j)\in\mathcal{E}_4} (x_i - x_j)^2 \quad \text{subject to} \quad \sum_{k=1}^{N} x_k = V^*,
+  \label{eq:discrete_subproblem}
+\end{equation}
+where $V^* = \mathrm{round}(V_f N)$, $\mathcal{E}_4$ denotes horizontal and vertical neighbor pairs, and $w_{\mathrm{perim}} = 0.15$ penalizes boundary length without continuous filtering. Without the cardinality constraint, Eq.~\eqref{eq:discrete_subproblem} is submodular and reduces to polynomial-time $s$--$t$ minimum cut; enforcing $\sum_k x_k = V^*$ renders it equivalent to cardinality-constrained Ising / Minimum Bisection, which is NP-hard \cite{garey1976,barahona1982}.
+
+To certify exact subproblem global optima on small lattices, each quadratic perimeter term $(x_i - x_j)^2 = |x_i - x_j|$ for $(i,j) \in \mathcal{E}_4$ is linearized via an auxiliary continuous variable $z_{ij} \in [0,1]$ satisfying the McCormick envelope inequalities
+\begin{equation}
+  z_{ij} \ge x_i - x_j, \qquad z_{ij} \ge x_j - x_i, \qquad \forall (i,j) \in \mathcal{E}_4,
+  \label{eq:milp_linearization}
+\end{equation}
+converting Eq.~\eqref{eq:discrete_subproblem} into an exact Mixed-Integer Linear Program (\texttt{HiGHS-MILP}) with $N$ binary variables, $|\mathcal{E}_4|$ continuous variables, and $2|\mathcal{E}_4| + 1$ linear constraints solved via HiGHS \cite{huangfu2018}.
+
+In conventional QUBO embeddings \cite{lucas2014}, the volume constraint is folded into a quadratic penalty $\lambda_V (\sum_k x_k - V^*)^2$, creating all-to-all couplings across every cell pair. On an $N_x \times N_y$ Cartesian lattice ($N = N_x N_y$), dense vs.\ planar 4-neighbor interconnect counts are
+\begin{align}
+  |\mathcal{E}_{\mathrm{dense}}| &= \frac{N(N-1)}{2}, \label{eq:edge_dense} \\
+  |\mathcal{E}_4| &= 2N - N_x - N_y. \label{eq:edge_sparse}
+\end{align}
+Eliminating quadratic volume couplings reduces edge count by $|\mathcal{E}_{\mathrm{dense}}| / |\mathcal{E}_4| \approx N/4$, yielding exact reductions of $105.0\times$ ($79{,}800 \to 760$) on $20\times 20$, $156.3\times$ ($179{,}700 \to 1{,}150$) on $30\times 20$, $410.0\times$ ($1{,}279{,}200 \to 3{,}120$) on $40\times 40$, and $612.5\times$ ($2{,}878{,}800 \to 4{,}700$) on $60\times 40$.
+
+\subsection{Sparse Dual Modulation and Zero-Interconnect Proximal Damping}
+
+To preserve strict 4-neighbor connectivity, we relax the volume constraint via a scalar Lagrange multiplier $\mu \in \mathbb{R}$ \cite{boyd2011}:
+\begin{equation}
+  \mathcal{L}(\mathbf{x}, \mu) = \sum_{k=1}^{N} \left(c_{\mathrm{eff},k}^{(t)} + \mu\right) x_k + w_{\mathrm{perim}} \sum_{(i,j)\in\mathcal{E}_4} (x_i - x_j)^2 - \mu V^*.
+  \label{eq:lagrangian}
+\end{equation}
+Substituting $x_k = (1 + s_k)/2$ with spin variables $s_k \in \{-1,+1\}$ and $(x_i - x_j)^2 = (1 - s_i s_j)/2$ gives
+\begin{equation}
+  \mathcal{L}(\mathbf{x}(\mathbf{s}), \mu) = H_{\mathrm{Ising}}(\mathbf{s}; \mu) + C_0(\mu),
+  \label{eq:ising_equiv}
+\end{equation}
+where $C_0(\mu) = \frac{1}{2}\sum_k (c_{\mathrm{eff},k}^{(t)} + \mu) + \frac{1}{2} w_{\mathrm{perim}} |\mathcal{E}_4| - \mu V^*$ is constant in $\mathbf{s}$, and the planar Ising Hamiltonian is
+\begin{equation}
+  H_{\mathrm{Ising}}(\mathbf{s}; \mu) = -\frac{1}{2}\sum_{i,j} J_{ij} s_i s_j - \sum_{i=1}^{N} h_i(\mu) s_i,
+  \label{eq:ising_H}
+\end{equation}
+with uniform sparse couplings and dual-modulated local fields:
+\begin{equation}
+  J_{ij} = \begin{cases} \frac{1}{2} w_{\mathrm{perim}} = 0.075, & (i,j) \in \mathcal{E}_4, \\ 0, & \text{otherwise}, \end{cases}
+  \qquad
+  h_i(\mu) = -\frac{1}{2}\left(c_{\mathrm{eff},i}^{(t)} + \mu\right).
+  \label{eq:J_and_h}
+\end{equation}
+
+\begin{proposition}[Monotonicity of Dual Fluid Volume and Bisection Complexity]
+\label{prop:dual_mono}
+Let $\mathbf{x}^*(\mu) \in \arg\min_{\mathbf{x} \in \{0,1\}^N} \mathcal{L}(\mathbf{x}, \mu)$ be any global minimizer of Eq.~\eqref{eq:lagrangian} at bias $\mu$, and let $V(\mu) = \sum_{k=1}^N x_k^*(\mu)$. For any $\mu_2 > \mu_1$, $V(\mu_2) \le V(\mu_1)$. On a bracket $[\mu_{\min}, \mu_{\max}]$ with $V(\mu_{\min}) \ge V^* \ge V(\mu_{\max})$, scalar bisection reaches interval width $\epsilon_\mu$ in at most $\lceil \log_2((\mu_{\max}-\mu_{\min})/\epsilon_\mu) \rceil$ Ising evaluations.
+\end{proposition}
+
+\begin{proof}
+Optimality of $\mathbf{x}^*(\mu_1)$ at $\mu_1$ and $\mathbf{x}^*(\mu_2)$ at $\mu_2$ yields
+\begin{align}
+  F_0(\mathbf{x}^*(\mu_1)) + \mu_1 V(\mu_1) &\le F_0(\mathbf{x}^*(\mu_2)) + \mu_1 V(\mu_2), \label{eq:mono_1} \\
+  F_0(\mathbf{x}^*(\mu_2)) + \mu_2 V(\mu_2) &\le F_0(\mathbf{x}^*(\mu_1)) + \mu_2 V(\mu_1), \label{eq:mono_2}
+\end{align}
+where $F_0(\mathbf{x}) = \sum_k c_{\mathrm{eff},k}^{(t)} x_k + w_{\mathrm{perim}} \sum_{(i,j)\in\mathcal{E}_4}(x_i - x_j)^2$. Summing Eqs.~\eqref{eq:mono_1} and \eqref{eq:mono_2} cancels $F_0$ and gives $(\mu_2 - \mu_1)[V(\mu_2) - V(\mu_1)] \le 0$. Since $\mu_2 > \mu_1$, $V(\mu_2) \le V(\mu_1)$ holds, so each bisection midpoint halves the bracket width containing $V^*$.
+\end{proof}
+
+To damp abrupt binary jumps across outer CFD iterations without continuous relaxation, we filter normalized sensitivities via an exponential moving average (EMA),
+\begin{equation}
+  c_{\mathrm{ema}}^{(t)} = \beta \tilde{c}^{(t)} + (1-\beta) c_{\mathrm{ema}}^{(t-1)}, \quad \beta = 0.6,
+  \label{eq:ema}
+\end{equation}
+and add a binary proximal trust-region term $\lambda_{\mathrm{tr}}^{(t)} \sum_{i=1}^N (x_i - x_i^{(t-1)})^2$ \cite{rockafellar1976,parikh2014}. Using $x_i^2 = x_i$ and $s_i^2 = 1$, the proximal penalty linearizes identically in spin space:
+\begin{equation}
+  \lambda_{\mathrm{tr}}^{(t)} \sum_{i=1}^{N} \left(x_i - x_i^{(t-1)}\right)^2 = \frac{\lambda_{\mathrm{tr}}^{(t)}}{4} \sum_{i=1}^{N} \left(s_i - s_i^{(t-1)}\right)^2 = -\frac{\lambda_{\mathrm{tr}}^{(t)}}{2} \sum_{i=1}^{N} s_i^{(t-1)} s_i + \frac{N}{2}\lambda_{\mathrm{tr}}^{(t)}.
+  \label{eq:prox_identity}
+\end{equation}
+Substituting Eq.~\eqref{eq:prox_identity} into Eq.~\eqref{eq:ising_H} sets $c_{\mathrm{eff},i}^{(t)} = c_{\mathrm{ema},i}^{(t)} - \lambda_{\mathrm{tr}}^{(t)} s_i^{(t-1)}$ and shifts only the local field:
+\begin{equation}
+  h_i(\mu) \leftarrow h_i(\mu) + \frac{\lambda_{\mathrm{tr}}^{(t)}}{2} s_i^{(t-1)}.
+  \label{eq:prox_field}
+\end{equation}
+Because activating $\lambda_{\mathrm{tr}} \ge 0.15$ at $t=0$ freezes poor initial fluid distributions (\texttt{pipe\_bend\_2d} $Re=20$: $J_{\mathrm{bin}} = 21.20\text{--}22.28$), $\lambda_{\mathrm{tr}}^{(t)}$ follows a delayed linear ramp across 25 outer iterations under geometric impermeability continuation ($\alpha_0 = 10 \to 10^4$ over 22 steps plus 3 settling steps at $\alpha_{\max} = 10^4$):
+\begin{equation}
+  \lambda_{\mathrm{tr}}^{(t)} = \begin{cases} 0, & 0 \le t < 8, \\ \lambda_{\max}\frac{t - 7}{4}, & 8 \le t < 12, \\ \lambda_{\max} = 0.15, & t \ge 12. \end{cases}
+  \label{eq:prox_schedule}
+\end{equation}
+
+\begin{proposition}[Zero-Interconnect Invariance and Per-Step Complexity]
+\label{prop:complexity}
+Both dual volume modulation (Eq.~\eqref{eq:J_and_h}) and proximal trust-region damping (Eq.~\eqref{eq:prox_field}) leave the coupling graph $\mathcal{E}_4$ invariant with maximum node degree $d_{\max} \le 4$. Evaluating the phase-derivative vector of Eq.~\eqref{eq:oim_ode} therefore scales strictly as $\Theta(N)$ arithmetic operations per time step, compared to $\Theta(N^2)$ for dense quadratic volume-penalty QUBOs.
+\end{proposition}
+
+\begin{proof}
+Neither $\mu$ nor $\frac{1}{2}\lambda_{\mathrm{tr}}^{(t)} s_i^{(t-1)}$ multiplies any product $s_i s_j$ ($i \neq j$), so all off-diagonal entries $J_{ij}$ remain zero outside $\mathcal{E}_4$. Summing neighbor couplings across all $N$ nodes requires $2|\mathcal{E}_4| = 4N - 2(N_x + N_y) < 4N$ sine evaluations per step, whereas a complete graph requires $N(N-1)$ evaluations.
+\end{proof}
+
+\subsection{Symmetric Mid-Tread Quantization and Spectral-Gap Sufficiency}
+
+Physical Ising circuits store weights at signed resolution $b \in \{2,3,4,5,6,8\}$ bits. Defining $Q_{\max} = 2^{b-1}-1$ and shared full-scale amplitude $S = \max\left(\max_{i,j}|J_{ij}|, \max_i |h_i|\right)$, symmetric mid-tread quantization maps every coefficient $w \in \{J_{ij}, h_i\}$ onto
+\begin{equation}
+  \hat{w}(b) = \frac{S}{Q_{\max}} \cdot \mathrm{clip}\!\left(\mathrm{round}\!\left(\frac{w}{S} Q_{\max}\right), -Q_{\max}, Q_{\max}\right),
+  \label{eq:quant}
+\end{equation}
+with residuals $\Delta J_{ij}(b) = \hat{J}_{ij}(b) - J_{ij}$ and $\Delta h_i(b) = \hat{h}_i(b) - h_i$, defining the quantized Hamiltonian $\hat{H}(\mathbf{s})$.
+
+\begin{proposition}[Worst-Case Quantization Perturbation and Dead-Zone Collapse Threshold]
+\label{prop:quant_bound}
+For any $\mathbf{s} \in \{-1,+1\}^N$, the Hamiltonian quantization error is bounded by
+\begin{equation}
+  \max_{\mathbf{s} \in \{-1,+1\}^N} \left|\hat{H}(\mathbf{s}) - H_{\mathrm{Ising}}(\mathbf{s})\right| \le B_{\mathrm{worst}}(b) \triangleq \frac{1}{2}\sum_{i,j} |\Delta J_{ij}(b)| + \sum_{i=1}^{N} |\Delta h_i(b)|.
+  \label{eq:b_worst}
+\end{equation}
+Let $E_0 < E_1$ be the exact ground-state and first-excited energies (or their volume-feasible counterparts yielding $\Delta E_{\mathrm{vol}}$). If $B_{\mathrm{worst}}(b) < \frac{1}{2}(E_1 - E_0)$, then $\mathbf{s}^*$ remains the unique global minimum of $\hat{H}$. Conversely, whenever the mid-tread dead-zone half-width exceeds the uniform perimeter coupling,
+\begin{equation}
+  \frac{S}{2 Q_{\max}} > J_{\mathrm{edge}} = \frac{w_{\mathrm{perim}}}{2},
+  \label{eq:deadzone}
+\end{equation}
+all 4-neighbor couplings collapse identically to $\hat{J}_{ij}(b) = 0$, decoupling the oscillator lattice into independent single-spin thresholds.
+\end{proposition}
+
+\begin{proof}
+By the triangle inequality with $|s_i| = |s_i s_j| = 1$,
+\begin{equation}
+  \left|\hat{H}(\mathbf{s}) - H_{\mathrm{Ising}}(\mathbf{s})\right| \le \frac{1}{2}\sum_{i,j}|\Delta J_{ij}(b)|\,|s_i s_j| + \sum_{i=1}^{N} |\Delta h_i(b)|\,|s_i| = B_{\mathrm{worst}}(b).
+  \label{eq:b_worst_proof}
+\end{equation}
+For any $\mathbf{s} \neq \mathbf{s}^*$, $\hat{H}(\mathbf{s}) - \hat{H}(\mathbf{s}^*) \ge (E_1 - E_0) - 2 B_{\mathrm{worst}}(b) > 0$ whenever $B_{\mathrm{worst}}(b) < (E_1 - E_0)/2$. In Eq.~\eqref{eq:quant}, $\mathrm{round}(J_{\mathrm{edge}} Q_{\max}/S) = 0$ holds whenever $J_{\mathrm{edge}} Q_{\max}/S < 1/2$, giving Eq.~\eqref{eq:deadzone}.
+\end{proof}
+
+\subsection{Oscillator Ising Dynamics, Lyapunov--SHIL Stability, and LC Tank Detuning}
+
+Under the generalized Adler phase macromodel \cite{adler1946,wang2019,wang2021}, oscillator phases $\phi_i(t) \in [0,2\pi)$ evolve according to
+\begin{equation}
+  \frac{d\phi_i}{dt} = -K \sum_{j \in \mathcal{N}_4(i)} \hat{J}_{ij} \sin(\phi_i - \phi_j) - K_h \hat{h}_i(\mu) \sin(\phi_i) - K_s(t) \sin(2\phi_i) + \sigma \eta_i(t),
+  \label{eq:oim_ode}
+\end{equation}
+where $K$ and $K_h$ are coupling and local-field gains, $K_s(t) = K_{s,\max}(t/T)^2$ is a quadratic SHIL ramp locking phases to $0$ ($s_i = +1$) or $\pi$ ($s_i = -1$), and $\sigma \eta_i(t)$ models zero-mean annealing noise. Spin readout at termination $t = T$ applies phase thresholding:
+\begin{equation}
+  s_i = \mathrm{sign}\!\left(\cos \phi_i(T)\right) \in \{-1, +1\}, \qquad x_i = \frac{1 + s_i}{2} \in \{0, 1\}.
+  \label{eq:spin_readout}
+\end{equation}
+
+\begin{proposition}[Lyapunov Decay and Exact SHIL Locking Ratio]
+\label{prop:lyap_shil}
+In the deterministic ($\sigma = 0$), constant-$K_s$ limit with symmetric quantized weights $\hat{J}_{ij} = \hat{J}_{ji}$, Eq.~\eqref{eq:oim_ode} is an exact negative gradient flow $\dot{\phi}_i = -\partial E / \partial \phi_i$ of the Lyapunov energy
+\begin{equation}
+  E(\boldsymbol{\phi}) = -\frac{K}{2}\sum_{i,j} \hat{J}_{ij}\cos(\phi_i - \phi_j) - K_h \sum_{i=1}^{N} \hat{h}_i \cos(\phi_i) - \frac{K_s}{2}\sum_{i=1}^{N} \cos(2\phi_i),
+  \label{eq:lyapunov}
+\end{equation}
+obeying monotonic dissipation
+\begin{equation}
+  \frac{dE}{dt} = -\sum_{i=1}^{N} \left(\frac{d\phi_i}{dt}\right)^2 \le 0.
+  \label{eq:lyapunov_dot}
+\end{equation}
+At any binarized equilibrium $\boldsymbol{\phi}^* \in \{0,\pi\}^N$ ($s_i = \cos\phi_i^*$), local asymptotic stability holds if and only if the Hessian $\mathbf{H}(\boldsymbol{\phi}^*) = \nabla^2 E(\boldsymbol{\phi}^*)$, with entries
+\begin{equation}
+  H_{ii} = K \sum_{j \in \mathcal{N}_4(i)} \hat{J}_{ij} s_i s_j + K_h \hat{h}_i s_i + 2 K_s, \qquad
+  H_{ij} = -K \hat{J}_{ij} s_i s_j \quad (i \neq j),
+  \label{eq:hessian}
+\end{equation}
+is positive definite, which defines the exact critical SHIL locking ratio
+\begin{equation}
+  \left(\frac{K_s}{K}\right)_{\mathrm{crit}} = \max\!\left(0,\, -\frac{\lambda_{\min}\!\left(\mathbf{H}|_{K_s=0}\right)}{2K}\right).
+  \label{eq:ks_crit}
+\end{equation}
+\end{proposition}
+
+\begin{proof}
+Direct differentiation of Eq.~\eqref{eq:lyapunov} gives $\partial E / \partial \phi_i = -\dot{\phi}_i$, so $\frac{dE}{dt} = \sum_i \frac{\partial E}{\partial \phi_i}\dot{\phi}_i = -\sum_i \dot{\phi}_i^2 \le 0$. Evaluating $\partial^2 E / (\partial \phi_i \partial \phi_j)$ at $\phi_i^* \in \{0,\pi\}$ with $\cos(\phi_i^* - \phi_j^*) = s_i s_j$, $\cos(\phi_i^*) = s_i$, and $\cos(2\phi_i^*) = 1$ yields Eq.~\eqref{eq:hessian}. Because $\mathbf{H} = \mathbf{H}|_{K_s=0} + 2 K_s \mathbf{I}$, every eigenvalue shifts by $+2K_s$, making $\lambda_{\min}(\mathbf{H}) > 0$ equivalent to Eq.~\eqref{eq:ks_crit}.
+\end{proof}
+
+In a physical differential LC oscillator cell with split tank inductors $L_1 = L_2$ ($L_{\mathrm{diff}} = L_1 + L_2$) and capacitance $C$, the free-running resonant frequency is
+\begin{equation}
+  f_0 = \frac{1}{2\pi\sqrt{L_{\mathrm{diff}} C}},
+  \label{eq:lc_freq}
+\end{equation}
+while resistive coupling conductances $G_{ij} = 1/R_{ij} \propto \hat{J}_{ij}$ encode neighbor weights \cite{chou2019}. Under independent zero-mean fractional tolerances $\Delta L / L$ and $\Delta C / C$ with standard deviation $\sigma_{\mathrm{RLC}}$, first-order perturbation of Eq.~\eqref{eq:lc_freq} yields
+\begin{equation}
+  \frac{\Delta f}{f_0} \approx -\frac{1}{2}\left(\frac{\Delta L}{L} + \frac{\Delta C}{C}\right) \implies \frac{\sigma_f}{f_0} = \frac{\sigma_{\mathrm{RLC}}}{\sqrt{2}}.
+  \label{eq:lc_detuning}
+\end{equation}
+At $f_0 \approx 100\text{ kHz}$, $\sigma_{\mathrm{RLC}} = 1\%$ produces $\sigma_f \approx \pm 0.71\text{ kHz}$ (inside the SHIL locking bandwidth), whereas $\sigma_{\mathrm{RLC}} = 5\%$ expands frequency spread to $\sigma_f \approx \pm 3.54\text{ kHz}$, injecting a non-conservative detuning drift $\Delta\omega_i = 2\pi \Delta f_i$ into Eq.~\eqref{eq:oim_ode} that disrupts strict Lyapunov descent \cite{razavi2004,wang2021}.
+
+Physical circuit solution energy is integrated directly from transient supply rail current over the settling interval $[0, t_{\mathrm{settle}}]$,
+\begin{equation}
+  E_{\mathrm{analog}} = \int_{0}^{t_{\mathrm{settle}}} V_{dd}\, I_{dd}(t)\,dt = P_{\mathrm{avg}}\, t_{\mathrm{settle}},
+  \label{eq:energy_analog}
+\end{equation}
+and compared against embedded digital energy computed from measured on-chip execution latency $t_{\mathrm{exec}}$ at active operating power $P_{\mathrm{MCU}}$,
+\begin{equation}
+  E_{\mathrm{MCU}} = P_{\mathrm{MCU}}\, t_{\mathrm{exec}}, \qquad \eta_E = \frac{E_{\mathrm{MCU}}}{E_{\mathrm{analog}}}.
+  \label{eq:energy_mcu}
+\end{equation}
+
+\section{Computational Pipeline, Benchmark Protocol, and Hardware Testbed}
+\label{sec:architecture}
+
+\subsection{Closed-Loop SDM-QOIM-Prox Workflow and Compiled OpenFOAM Solver}
+
+The complete closed-loop procedure couples primal/adjoint finite-volume CFD with sparse dual-modulated quantized OIM updates across $T_{\mathrm{out}} = 25$ outer iterations. Starting from uniform fluid initialization ($\alpha^{(0)} = \alpha_0 = 10\text{ s}^{-1}$), each outer step $t$ performs five sequential operations: (1) solve Eqs.~\eqref{eq:primal_mom}--\eqref{eq:primal_cont} and Eqs.~\eqref{eq:adj_mom}--\eqref{eq:adj_bc_u} in \texttt{brinkmanAdjointFoam} to obtain cell sensitivities $c_k = -(\mathbf{u}_a \cdot \mathbf{u})_k V_k$; (2) normalize $\tilde{c}^{(t)} \in [-1,1]$ and apply EMA smoothing via Eq.~\eqref{eq:ema}; (3) compute the delayed proximal bias $\lambda_{\mathrm{tr}}^{(t)}$ via Eq.~\eqref{eq:prox_schedule} and assemble $c_{\mathrm{eff},i}^{(t)} = c_{\mathrm{ema},i}^{(t)} - \lambda_{\mathrm{tr}}^{(t)} s_i^{(t-1)}$; (4) run scalar dual bisection over $\mu$ where each inner trial quantizes $(\hat{J}_{ij}, \hat{h}_i(\mu))$ to $b$ bits via Eq.~\eqref{eq:quant}, integrates Eq.~\eqref{eq:oim_ode} by fourth-order Runge--Kutta (RK4) with quadratic SHIL ramping, and reads out $\mathbf{x}^{(t)}$ via Eq.~\eqref{eq:spin_readout} until $|V(\mu) - V^*| \le 1$; and (5) advance geometric impermeability $\alpha_{\max}^{(t)}$ and update $\alpha_k^{(t+1)} = \alpha_{\max}^{(t)}(1 - x_k^{(t)})$. Final converged topologies are evaluated at $\alpha_{\max} = 10^4\text{ s}^{-1}$ to report binary power dissipation $J_{\mathrm{bin}}$ and pressure drop $\Delta p$. All model, solver, and hardware parameters are consolidated in Table~\ref{tab:parameters}.
+
+The fluid solver \texttt{brinkmanAdjointFoam} was compiled in OpenFOAM v2506 \cite{weller1998} using SIMPLE pressure--velocity coupling \cite{patankar1972,ferziger2002}, bounded upwind convection at $Re=100$, the standard ATC discretization (\texttt{ATCstandard}), and custom Othmer power-loss adjoint outlet classes. Two canonical internal-flow domains were tested: the 90$^\circ$ pipe bend (\texttt{pipe\_bend\_2d}: $[0,1]\times[0,1]\text{ m}^2$, upper-left horizontal inflow, lower-right downward outflow, $V_f = 0.30$, discretized on $20\times 20$ and $40\times 40$) and the double pipe (\texttt{double\_pipe\_2d}: $[0,1.5]\times[0,1]\text{ m}^2$, two left inlets and two aligned right outlets, $V_f = 0.33$, discretized on $30\times 20$ and $60\times 40$), both evaluated at $Re = 20$ and $Re = 100$.
+
+\begin{table}[htbp]
+\centering
+\caption{Summary of fluid-mechanical, optimization, SPICE circuit, and embedded digital benchmark parameters used across all numerical and hardware experiments.}
+\label{tab:parameters}
+\setlength{\tabcolsep}{4pt}
+\scriptsize
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{llll}
+\toprule
+Subsystem & Parameter / Symbol & Value / Specification & Role in Pipeline \\
+\midrule
+Primal / Adjoint CFD & $\rho$, $\nu$ ($Re=100$, $L_{\mathrm{in}}=0.2\text{ m}$) & $1.0\text{ kg/m}^3$, $0.002\text{ m}^2/\text{s}$ & Steady incompressible laminar flow \\
+ & $\alpha_0 \to \alpha_{\max}$ & $10 \to 10^4\text{ s}^{-1}$ (22 geometric + 3 fixed steps) & Brinkman impermeability continuation \\
+ & $V_f$ (\texttt{pipe\_bend\_2d} / \texttt{double\_pipe\_2d}) & $0.30$ / $0.33$ & Target fluid volume fraction \\
+ & Finite-difference step $\delta\alpha$ & $1.0\text{ s}^{-1}$ (central difference, 8 interior cells) & Adjoint sensitivity verification \\
+\midrule
+SDM-QOIM-Prox Solver & Perimeter weight $w_{\mathrm{perim}}$, edge $J_{\mathrm{edge}}$ & $0.15$, $0.075$ (strict 4-neighbor $\mathcal{E}_4$) & Planar checkerboard regularization \\
+ & Sensitivity EMA factor $\beta$ & $0.60$ & Outer-loop gradient smoothing \\
+ & Delayed proximal ramp $\lambda_{\mathrm{tr}}^{(t)}$ & $0$ ($t<8$), linear ($8\le t<12$), $0.15$ ($t\ge 12$) & Zero-interconnect binary move limit \\
+ & Quantization bit depths $b$ & $\{3, 4, 6, 8\}$ bits ($Q_{\max}=2^{b-1}-1$) and FP64 & Hardware weight precision sweep \\
+ & Dual bisection tolerance & $|V(\mu) - V^*| \le 1$ cell & Monotonic volume enforcement \\
+\midrule
+3D Solid-Wall CFD & Extrusion depth $H$, wall BC & $0.25\text{ m}$, impermeable \texttt{noSlip} walls & Brinkman-free verification \\
+ & OpenFOAM / SimScale mesh sizes & $55{,}212\text{--}76{,}152$ / $399{,}707\text{--}408{,}815$ cells & Cross-solver validation ($Re=100$) \\
+\midrule
+Analog \& Digital HW & LC tank ($L_1=L_2$, $C$, $f_0$, $V_{dd}$) & $0.5\text{ mH}$ each ($L_{\mathrm{diff}}=1.0\text{ mH}$), $2.518\text{ nF}$, $100.3\text{ kHz}$, $5.0\text{ V}$ & 8-spin \texttt{2N3904} differential OIM (LTspice) \\
+ & SHIL frequency, $R_{\mathrm{tank}}$, $R_{\min}$ & $200\text{ kHz}$ ramped, $4.7\text{ k}\Omega$, $4.7\text{ k}\Omega$ & Subharmonic phase binarization \\
+ & Embedded digital reference processor & 8-bit RISC MCU, $16\text{ MHz}$, $32\text{ KB}$ Flash, $2\text{ KB}$ SRAM & Fixed-point (\texttt{Q4.11}/\texttt{Q8.7}), $75\text{ mW}$ active \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\subsection{C/OpenMP Core and Independent Reference Baselines}
+
+The discrete solver (\texttt{sdm\_qoim.c}) was written in C and compiled with \texttt{gcc 16.2.0 -O3 -fopenmp -lm} on an Apple Silicon ARM64 workstation running 8 OpenMP threads, with deterministic seeded pseudo-random noise for full reproducibility. Four independent baselines were executed on identical sensitivity fields and domains: continuous RAMP-SIMP (Eq.~\eqref{eq:ramp_interp}) with density filtering and volume-preserving binary thresholding; exact \texttt{HiGHS-MILP} via Eq.~\eqref{eq:milp_linearization} \cite{huangfu2018}; dense quadratic-penalty Simulated Annealing (\texttt{SA-Dense}) in \texttt{dwave-neal} \cite{kirkpatrick1983}; and sparse dual-modulated Simulated Annealing (\texttt{SA-Sparse}) in \texttt{dwave-neal} sharing the exact 4-neighbor Hamiltonian of \texttt{SDM-QOIM}.
+
+\subsection{Spatial Grid Refinement and Brinkman-Free 3D Cross-Validation}
+
+Following standard grid-refinement verification practices \cite{roache1994}, median converged binary topologies from \texttt{RAMP-SIMP}, \texttt{SDM-QOIM-Prox-4bit}, and \texttt{SDM-QOIM-Prox-6bit} were re-solved on $1\times$, $2\times$, and $3\times$ refined OpenFOAM grids ($40\times 40 \to 80\times 80 \to 120\times 120$ on \texttt{pipe\_bend\_2d}; $60\times 40 \to 120\times 80 \to 180\times 120$ on \texttt{double\_pipe\_2d}), totaling 27 solves converged below $10^{-6}$ primal residuals.
+
+To eliminate porous Darcy seepage altogether, four converged $Re=100$ binary designs were extruded to $H = 0.25\text{ m}$ watertight 3D channel STL geometries in Gmsh \cite{geuzaine2009} and verified with OpenFOAM \texttt{surfaceCheck} (zero bad edges, zero illegal triangles). Each 3D channel was solved with impermeable \texttt{noSlip} walls in OpenFOAM \texttt{simpleFoam} (55,212--76,152 hexahedral cells) and independently verified in SimScale (incompressible laminar solver, 399,707--408,815 tetrahedral plus boundary-layer prism cells) under identical boundary conditions ($\rho = 1\text{ kg/m}^3$, $\nu = 0.002\text{ m}^2/\text{s}$, $U_{\mathrm{in}} = (1,0,0)\text{ m/s}$, $p_{\mathrm{out}} = 0\text{ Pa}$).
+
+\subsection{Transistor-Level SPICE Model and Embedded Digital Profiling}
+
+Three boundary-layer sub-lattices were extracted directly from converged OpenFOAM adjoint fields and certified against both \texttt{HiGHS-MILP} and exhaustive $2^N$ state enumeration: \texttt{patch\_8spin} ($2\times 4$, $N=8$, $V^*=3$ from \texttt{pipe\_bend\_2d}), \texttt{patch\_16spin} ($4\times 4$, $N=16$, $V^*=6$ from \texttt{double\_pipe\_2d}), and \texttt{patch\_16spin\_prox} ($4\times 4$, $N=16$, $V^*=8$ from \texttt{double\_pipe\_2d} at $Re=100$ under \texttt{SDM-QOIM-Prox-6bit}).
+
+At the transistor level, \texttt{patch\_8spin} was implemented as an 8-oscillator 100~kHz cross-coupled differential LC OIM built from \texttt{2N3904} NPN transistors ($L_1 = L_2 = 0.5\text{ mH}$, $C = 2.518\text{ nF}$, $f_0 = 100.3\text{ kHz}$, $R_{\mathrm{tank}} = 4.7\text{ k}\Omega$, $V_{dd} = 5.0\text{ V}$, $R_{\min} = 4.7\text{ k}\Omega$) driven by a ramped 200~kHz SHIL source in LTspice 26.2.1. An E24/E96 standard-value bill of materials (maximum rounding error $\le 3.23\%$) and SPICE3 subcircuit package were also prepared for Proteus 8.13 schematic verification.
+
+For direct embedded hardware benchmarking, a zero-floating-point fixed-point OIM solver (\texttt{Q4.11} phase, \texttt{Q8.7} quantized weights, and a 256-entry \texttt{Q1.14} sine lookup table stored in non-volatile program Flash) was compiled with a standard embedded C cross-compiler (\texttt{gcc}, \texttt{-fno-lto}) and executed on a commercial low-power 8-bit embedded RISC microcontroller (16~MHz clock, 32~KB Flash, 2~KB SRAM). All 155 on-chip benchmark transactions (30 seeds each for 4-bit and 6-bit fixed-point OIM, greedy swap, and exact $2^8$/$2^{16}$ enumeration) were timed via internal hardware microsecond timers and retrieved over XOR-checksummed UART telemetry with automated link-state recovery to ensure zero packet loss. Active energy consumption was evaluated via Eq.~\eqref{eq:energy_mcu} using the nominal 75~mW active power rating (5.0~V, 15~mA).
+
+\subsection{Non-Parametric Statistical Testing Protocol}
+
+Because combinatorial solver distributions are non-Gaussian and right-skewed, metrics are reported as median and interquartile range (IQR) across 30 fixed seeds (subproblems) and 10 fixed seeds (closed-loop CFD). Following Dem\v{s}ar \cite{demsar2006}, multi-method differences across $M$ solvers and $K$ blocks were evaluated using the Friedman rank statistic \cite{friedman1937}:
+\begin{equation}
+  \chi_F^2 = \frac{12 K}{M(M+1)} \sum_{m=1}^{M} \bar{R}_m^2 - 3 K(M+1),
+  \label{eq:friedman}
+\end{equation}
+where $\bar{R}_m$ is the mean rank of solver $m$. Pairwise comparisons applied two-sided paired Wilcoxon signed-rank tests \cite{wilcoxon1945} with Holm--Bonferroni step-down adjusted $p$-values \cite{holm1979},
+\begin{equation}
+  p_{\mathrm{Holm},(r)} = \min\!\left(1,\, \max_{l \le r} \left[(L - l + 1)\, p_{(l)}\right]\right),
+  \label{eq:holm}
+\end{equation}
+for ordered raw $p$-values $p_{(1)} \le \dots \le p_{(L)}$ at family-wise significance level $\alpha = 0.05$.
+
+\section{Adjoint Verification and Discrete Subproblem Benchmarks}
+\label{sec:subproblems}
+
+\subsection{Finite-Difference Verification of Continuous Adjoint Sensitivities}
+
+Before running any topology optimization, cell sensitivities $(\mathbf{u}_a \cdot \mathbf{u})_k V_k$ from \texttt{brinkmanAdjointFoam} were checked against central finite differences, $[J(\alpha_k + \delta\alpha) - J(\alpha_k - \delta\alpha)]/(2\delta\alpha)$ with $\delta\alpha = 1.0\text{ s}^{-1}$, across eight interior cells covering upstream, turning, and downstream sections of the $20\times 20$ pipe bend at intermediate impermeability. Table~\ref{tab:fd_verification} and Fig.~\ref{fig:fd_verification} document 100.0\% sign agreement at both Reynolds numbers, Pearson correlations of $r = 0.999767$ ($Re=20$, $p = 3.16\times 10^{-11}$) and $r = 0.999760$ ($Re=100$, $p = 3.48\times 10^{-11}$), and median relative errors of 1.02\% and 1.21\%. The peak local error (4.34\% at $Re=20$; 4.98\% at $Re=100$) occurred at cell $(15,2)$ next to the sharp outlet corner, matching continuous-versus-discrete discretization offsets observed in finite-volume adjoint solvers \cite{othmer2008,papoutsis2016}.
+
+\begin{table}[htbp]
+\centering
+\caption{Continuous adjoint sensitivity verification against central finite differences ($\delta\alpha = 1.0$) on the $20\times 20$ pipe-bend domain.}
+\label{tab:fd_verification}
+\begin{tabular}{rrrrrrr}
+\toprule
+$Re$ & $n_{\text{cells}}$ & Sign Match & Pearson $r$ & $p$-value & Median Rel. Err. & Max Rel. Err. \\
+\midrule
+20 & 8 & 100.0\% & 0.999767 & $3.16\times 10^{-11}$ & 1.02\% & 4.34\% \\
+100 & 8 & 100.0\% & 0.999760 & $3.48\times 10^{-11}$ & 1.21\% & 4.98\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\linewidth]{figures/fig1_fd_verification.png}
+  \caption{Continuous adjoint sensitivity parity against central finite differences ($\delta\alpha = 1.0$) across eight interior cells of the $20\times 20$ pipe-bend domain at $Re=20$ and $Re=100$ (a) and cell-wise relative errors (b).}
+  \label{fig:fd_verification}
+\end{figure}
+
+\subsection{Subproblem Optimality Gap, Volume Feasibility, and Bit-Depth Threshold}
+
+Twelve real OpenFOAM adjoint sensitivity fields (early, mid, and late stages across both domains and both Reynolds numbers) were solved with exact \texttt{HiGHS-MILP} and seven stochastic methods across 30 fixed seeds per field ($n = 360$ paired runs per stochastic solver). Friedman tests (Eq.~\eqref{eq:friedman}) confirmed strong solver differences in both optimality gap ($p = 3.55\times 10^{-290}$) and runtime ($p = 1.53\times 10^{-267}$). Median and IQR results appear in Table~\ref{tab:exp1a_subproblems}, paired Wilcoxon--Holm tests appear in Table~\ref{tab:statistical_tests}, and gap distributions alongside the accuracy--latency Pareto frontier appear in Fig.~\ref{fig:bitdepth_gap}.
+
+\begin{table}[htbp]
+\centering
+\caption{Subproblem optimality gap vs.\ exact HiGHS MILP, volume feasibility ($|V - V^*| \le 1$), and solver latency across 12 real OpenFOAM adjoint sensitivity fields ($30$ seeds per stochastic solver). Values are reported as median (IQR).}
+\label{tab:exp1a_subproblems}
+\begin{tabular}{lrrrrr}
+\toprule
+Method & Runs & Gap vs.\ MILP & $|V - V^*|$ (cells) & Vol.\ Feas. & Runtime (ms) \\
+\midrule
+\texttt{HiGHS-MILP} & 12 & 0.00\% (0.00\%) & 0.0 (0.0) & 100.00\% & 274.45 (972.82) \\
+\texttt{SA-Dense} & 360 & 92.66\% (77.62\%) & 0.0 (0.0) & 98.06\% & 174.58 (118.16) \\
+\texttt{SA-Sparse} & 360 & 0.00\% (1.00\%) & 3.0 (10.0) & 33.61\% & 69.40 (24.28) \\
+\texttt{SDM-QOIM-3bit} & 360 & 20.88\% (51.68\%) & 1.0 (2.0) & 60.28\% & 236.88 (111.06) \\
+\texttt{SDM-QOIM-4bit} & 360 & 1.48\% (1.14\%) & 1.0 (1.0) & 85.00\% & 226.87 (109.57) \\
+\texttt{SDM-QOIM-6bit} & 360 & 2.05\% (1.98\%) & 1.0 (1.0) & 84.72\% & 216.17 (140.08) \\
+\texttt{SDM-QOIM-8bit} & 360 & 2.27\% (2.16\%) & 1.0 (1.0) & 86.94\% & 223.20 (139.62) \\
+\texttt{SDM-QOIM-FP64} & 360 & 2.34\% (2.13\%) & 1.0 (1.0) & 83.06\% & 222.16 (136.43) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.98\linewidth]{figures/fig2_bitdepth_optimality_gap.png}
+  \caption{Subproblem optimality gap relative to exact HiGHS MILP (a) and accuracy--latency Pareto frontier (b) across 12 real OpenFOAM adjoint sensitivity fields (30 fixed seeds per stochastic solver, $n=360$ runs/method).}
+  \label{fig:bitdepth_gap}
+\end{figure}
+
+The subproblem comparison separates the effects of constraint sparsity, solver dynamics, and weight precision. Although \texttt{SA-Dense} meets the fluid volume constraint on 98.06\% of runs, the $O(N^2)$ quadratic volume penalty overwhelms sensitivity gradients and stalls local spin flips, resulting in a 92.66\% median optimality gap (77.62\% IQR; $p_{\mathrm{Holm}} = 7.52\times 10^{-60}$ worse than \texttt{SDM-QOIM-6bit}). Switching to planar sparsity in \texttt{SA-Sparse} cuts median runtime to 69.40~ms and reaches 0.00\% raw objective gap, but satisfies $|V - V^*| \le 1$ on only 33.61\% of runs (median drift 3.0 cells, reaching 12.0 cells on \texttt{double\_pipe\_2d} at $Re=100$), inflating its apparent objective quality through infeasible volume excess.
+
+Across the quantized OIM bit-depth sweep, a sharp cliff separates 3-bit and 4-bit precision. At $b = 3$ bits, \texttt{SDM-QOIM-3bit} degrades to a 20.88\% median gap (51.68\% IQR, peaking at 52.93\% on \texttt{pipe\_bend\_2d} $Re=100$) and 60.28\% volume feasibility ($p_{\mathrm{Holm}} = 3.29\times 10^{-52}$ vs.\ FP64). Increasing resolution to $b = 4$ bits removes the collapse: \texttt{SDM-QOIM-4bit}, \texttt{6-bit}, and \texttt{8-bit} obtain 1.48\%, 2.05\%, and 2.27\% median gaps with 84.72\%--86.94\% volume feasibility, matching 64-bit \texttt{SDM-QOIM-FP64} (2.34\% gap; $p_{\mathrm{Holm}} = 0.5590$ for 6-bit and $0.9728$ for 8-bit). At 4 bits, the median gap sits slightly below FP64 ($-0.502\%$ median difference, $p_{\mathrm{Holm}} = 0.0002$). Meanwhile, exact \texttt{HiGHS-MILP} displays heavy runtime dispersion even on $20\times 20$ and $30\times 20$ grids (median 274.45~ms, IQR 972.82~ms, with early \texttt{double\_pipe\_2d} solves spiking to 9.2~s at $Re=20$ and 25.4~s at $Re=100$), whereas C/OpenMP \texttt{SDM-QOIM} maintains bounded 216--227~ms median runtimes across all bit depths.
+
+\section{Closed-Loop 2D Fluid Topology Optimization and Systematic Ablation}
+\label{sec:coupled}
+
+\subsection{Baseline Coupled OpenFOAM Performance}
+
+Each discrete solver was embedded inside the closed-loop OpenFOAM pipeline on finer grids (\texttt{pipe\_bend\_2d} $40\times 40$, $N=1{,}600$; \texttt{double\_pipe\_2d} $60\times 40$, $N=2{,}400$) at $Re=20$ and $Re=100$. The coupled study comprised 244 undamped baseline runs (15 outer iterations across \texttt{RAMP-SIMP}, \texttt{SA-Sparse}, and \texttt{SDM-QOIM} from 3-bit to FP64) and 160 proximal ablation runs (25 outer iterations across \texttt{SDM-QOIM-Prox} from 4-bit to FP64, 10 fixed seeds per stochastic condition), totaling 404 full OpenFOAM optimizations with zero adjoint divergence fallbacks in the proximal suite. All final topologies were evaluated at identical binary impermeability $\alpha_{\max}=10^4$ (Table~\ref{tab:coupled_ablation}, Table~\ref{tab:statistical_tests}, and Figs.~\ref{fig:topologies}--\ref{fig:proximal_ablation}).
+
+\begin{table}[htbp]
+\centering
+\caption{Closed-loop OpenFOAM topology optimization results ($\alpha_{\max}=10^4$ binary evaluation) comparing RAMP-SIMP, sparse SA, undamped SDM-QOIM, and proximal-damped SDM-QOIM-Prox ($10$ seeds each for stochastic solvers).}
+\label{tab:coupled_ablation}
+\small
+\setlength{\tabcolsep}{4pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{llrrrrr}
+\toprule
+Case & Method & Med.\ $J_{\mathrm{bin}}$ & IQR $J_{\mathrm{bin}}$ & Med.\ $\Delta p$ & Solver ms/iter & Pinched ($J>1$) \\
+\midrule
+Pipe Bend (40x40), $Re=20$ & \texttt{RAMP-SIMP} & 0.050455 & --- & 3.3413 & 2.6 & 0/1 \\
+ & \texttt{SA-Sparse} & 0.041630 & 0.0011 & 2.2557 & 186.5 & 0/10 \\
+ & \texttt{SDM-QOIM-4bit} & 0.036270 & 0.0020 & 2.0028 & 424.8 & 0/10 \\
+ & \texttt{SDM-QOIM-Prox-4bit} & 0.030878 & 0.0006 & 1.6922 & 353.3 & 0/10 \\
+ & \texttt{SDM-QOIM-6bit} & 0.036881 & 0.0051 & 2.0285 & 512.0 & 0/10 \\
+ & \texttt{SDM-QOIM-Prox-6bit} & 0.031010 & 0.0002 & 1.7008 & 412.1 & 0/10 \\
+ & \texttt{SDM-QOIM-FP64} & 0.037043 & 0.0045 & 2.0356 & 427.8 & 0/10 \\
+ & \texttt{SDM-QOIM-Prox-FP64} & 0.031154 & 0.0001 & 1.7056 & 374.2 & 0/10 \\
+\midrule
+Pipe Bend (40x40), $Re=100$ & \texttt{RAMP-SIMP} & 0.089334 & --- & 4.8412 & 2.7 & 0/1 \\
+ & \texttt{SA-Sparse} & 0.029197 & 0.0029 & 1.6531 & 189.3 & 0/10 \\
+ & \texttt{SDM-QOIM-4bit} & 0.021669 & 0.0025 & 1.2828 & 596.1 & 0/10 \\
+ & \texttt{SDM-QOIM-Prox-4bit} & 0.017439 & 0.0001 & 1.0202 & 305.9 & 0/10 \\
+ & \texttt{SDM-QOIM-6bit} & 0.020928 & 0.0049 & 1.2396 & 415.9 & 0/10 \\
+ & \texttt{SDM-QOIM-Prox-6bit} & 0.017854 & 0.0001 & 1.0281 & 304.1 & 0/10 \\
+ & \texttt{SDM-QOIM-FP64} & 0.023496 & 0.0013 & 1.3344 & 509.4 & 0/10 \\
+ & \texttt{SDM-QOIM-Prox-FP64} & 0.017660 & 0.0002 & 1.0215 & 298.6 & 0/10 \\
+\midrule
+Double Pipe (60x40), $Re=20$ & \texttt{RAMP-SIMP} & 0.250091 & --- & 6.4805 & 3.4 & 0/1 \\
+ & \texttt{SA-Sparse} & 0.190599 & 0.0622 & 6.7009 & 409.5 & 0/10 \\
+ & \texttt{SDM-QOIM-4bit} & 0.377995 & 0.0519 & 10.3006 & 846.9 & 0/10 \\
+ & \texttt{SDM-QOIM-Prox-4bit} & 0.242677 & 0.1273 & 7.1455 & 653.4 & 2/10 \\
+ & \texttt{SDM-QOIM-6bit} & 0.330512 & 0.0510 & 8.4604 & 799.5 & 0/10 \\
+ & \texttt{SDM-QOIM-Prox-6bit} & 0.265484 & 0.0380 & 7.0160 & 715.2 & 2/10 \\
+ & \texttt{SDM-QOIM-FP64} & 0.310125 & 0.1317 & 8.5328 & 875.4 & 0/10 \\
+ & \texttt{SDM-QOIM-Prox-FP64} & 0.311889 & 6.6869 & 8.0839 & 557.0 & 3/10 \\
+\midrule
+Double Pipe (60x40), $Re=100$ & \texttt{RAMP-SIMP} & 0.060875 & --- & 1.7701 & 3.6 & 0/1 \\
+ & \texttt{SA-Sparse} & 0.090661 & 0.0352 & 4.0122 & 450.7 & 0/10 \\
+ & \texttt{SDM-QOIM-4bit} & 0.155271 & 0.0232 & 4.4438 & 945.4 & 0/10 \\
+ & \texttt{SDM-QOIM-Prox-4bit} & 0.088731 & 0.0280 & 3.2846 & 570.1 & 1/10 \\
+ & \texttt{SDM-QOIM-6bit} & 0.128373 & 0.0495 & 3.5048 & 942.9 & 0/10 \\
+ & \texttt{SDM-QOIM-Prox-6bit} & 0.082668 & 0.0187 & 2.3160 & 619.9 & 0/10 \\
+ & \texttt{SDM-QOIM-FP64} & 0.187392 & 0.0758 & 5.1059 & 942.2 & 0/10 \\
+ & \texttt{SDM-QOIM-Prox-FP64} & 0.083365 & 0.0059 & 2.3623 & 508.0 & 0/10 \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\begin{table}[htbp]
+\centering
+\caption{Paired Wilcoxon signed-rank tests with Holm--Bonferroni family-wise error correction across subproblem optimality gaps and closed-loop OpenFOAM proximal ablation runs.}
+\label{tab:statistical_tests}
+\small
+\setlength{\tabcolsep}{4pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{llrrrr}
+\toprule
+Comparison Scope & Pair (A vs.\ B) & $n$ & Med.\ $(A-B)$ & $p_{\mathrm{Holm}}$ & Sig.\ ($\alpha=0.05$) \\
+\midrule
+Subproblem Gap & \texttt{SDM-QOIM-6bit} vs.\ \texttt{SA-Dense} & 360 & -91.686\% & $7.52\times 10^{-60}$ & Yes \\
+Subproblem Gap & \texttt{SDM-QOIM-6bit} vs.\ \texttt{SA-Sparse} & 360 & +2.015\% & $3.21\times 10^{-37}$ & Yes \\
+Subproblem Gap & \texttt{SDM-QOIM-6bit} vs.\ \texttt{SDM-QOIM-FP64} & 360 & -0.005\% & 0.5590 & No \\
+Subproblem Gap & \texttt{SDM-QOIM-4bit} vs.\ \texttt{SDM-QOIM-FP64} & 360 & -0.502\% & 0.0002 & Yes \\
+Subproblem Gap & \texttt{SDM-QOIM-8bit} vs.\ \texttt{SDM-QOIM-FP64} & 360 & +0.000\% & 0.9728 & No \\
+Subproblem Gap & \texttt{SDM-QOIM-3bit} vs.\ \texttt{SDM-QOIM-FP64} & 360 & +21.075\% & $3.29\times 10^{-52}$ & Yes \\
+Subproblem Gap & \texttt{SDM-QOIM-4bit} vs.\ \texttt{SA-Sparse} & 360 & +1.213\% & $1.08\times 10^{-35}$ & Yes \\
+Subproblem Gap & \texttt{SDM-QOIM-8bit} vs.\ \texttt{SA-Sparse} & 360 & +2.335\% & $7.42\times 10^{-37}$ & Yes \\
+\midrule
+Closed-Loop (ALL) & \texttt{SDM-QOIM-Prox-4bit} vs.\ \texttt{SDM-QOIM-4bit} & 40 & -0.00719 & 0.0001 & Yes \\
+Closed-Loop (ALL) & \texttt{SDM-QOIM-Prox-6bit} vs.\ \texttt{SDM-QOIM-6bit} & 40 & -0.00749 & 0.0008 & Yes \\
+Closed-Loop (ALL) & \texttt{SDM-QOIM-Prox-8bit} vs.\ \texttt{SDM-QOIM-8bit} & 40 & -0.00495 & 0.1247 & No \\
+Closed-Loop (ALL) & \texttt{SDM-QOIM-Prox-FP64} vs.\ \texttt{SDM-QOIM-FP64} & 40 & -0.00682 & 0.0093 & Yes \\
+Closed-Loop (pipe\_bend\_2d\_ALL) & \texttt{SDM-QOIM-Prox-4bit} vs.\ \texttt{SDM-QOIM-4bit} & 20 & -0.00492 & $7.63\times 10^{-6}$ & Yes \\
+Closed-Loop (pipe\_bend\_2d\_ALL) & \texttt{SDM-QOIM-Prox-6bit} vs.\ \texttt{SDM-QOIM-6bit} & 20 & -0.00457 & $7.63\times 10^{-6}$ & Yes \\
+Closed-Loop (pipe\_bend\_2d\_ALL) & \texttt{SDM-QOIM-Prox-8bit} vs.\ \texttt{SDM-QOIM-8bit} & 20 & -0.00416 & $7.63\times 10^{-6}$ & Yes \\
+Closed-Loop (pipe\_bend\_2d\_ALL) & \texttt{SDM-QOIM-Prox-FP64} vs.\ \texttt{SDM-QOIM-FP64} & 20 & -0.00572 & $7.63\times 10^{-6}$ & Yes \\
+Closed-Loop (double\_pipe\_2d\_ALL) & \texttt{SDM-QOIM-Prox-4bit} vs.\ \texttt{SDM-QOIM-4bit} & 20 & -0.09475 & 0.2276 & No \\
+Closed-Loop (double\_pipe\_2d\_ALL) & \texttt{SDM-QOIM-Prox-6bit} vs.\ \texttt{SDM-QOIM-6bit} & 20 & -0.04036 & 0.1938 & No \\
+Closed-Loop (double\_pipe\_2d\_ALL) & \texttt{SDM-QOIM-Prox-8bit} vs.\ \texttt{SDM-QOIM-8bit} & 20 & -0.01922 & 0.8609 & No \\
+Closed-Loop (double\_pipe\_2d\_ALL) & \texttt{SDM-QOIM-Prox-FP64} vs.\ \texttt{SDM-QOIM-FP64} & 20 & -0.05418 & 0.8609 & No \\
+Closed-Loop (double\_pipe\_2d\_Re100) & \texttt{SDM-QOIM-Prox-4bit} vs.\ \texttt{SDM-QOIM-4bit} & 10 & -0.05668 & 0.1680 & No \\
+Closed-Loop (double\_pipe\_2d\_Re100) & \texttt{SDM-QOIM-Prox-6bit} vs.\ \texttt{SDM-QOIM-6bit} & 10 & -0.04036 & 0.0586 & No \\
+Closed-Loop (double\_pipe\_2d\_Re100) & \texttt{SDM-QOIM-Prox-8bit} vs.\ \texttt{SDM-QOIM-8bit} & 10 & -0.00227 & 0.8457 & No \\
+Closed-Loop (double\_pipe\_2d\_Re100) & \texttt{SDM-QOIM-Prox-FP64} vs.\ \texttt{SDM-QOIM-FP64} & 10 & -0.09306 & 0.0234 & Yes \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.98\linewidth]{figures/fig3_topologies_comparison.png}
+  \caption{Median converged binary fluid--solid topologies and masked velocity streamlines from the undamped baseline study comparing thresholded RAMP-SIMP, SA-Sparse, SDM-QOIM 4-bit, and SDM-QOIM 6-bit across both domains and Reynolds numbers.}
+  \label{fig:topologies}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\linewidth]{figures/fig4_convergence_curves.png}
+  \caption{Closed-loop OpenFOAM power-loss ($J$) convergence histories (median curves and IQR shaded bands across 10 seeds) for the undamped baseline runs relative to thresholded RAMP-SIMP.}
+  \label{fig:convergence}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.98\linewidth]{figures/fig5_proximal_ablation.png}
+  \caption{Proximal trust-region local-field damping and EMA ablation (\texttt{SDM-QOIM-Prox} vs.\ undamped \texttt{SDM-QOIM}, \texttt{SA-Sparse}, and \texttt{RAMP-SIMP}): individual seed distributions with medians and IQRs (a--d) and median double-pipe topologies before and after proximal damping (e--h).}
+  \label{fig:proximal_ablation}
+\end{figure}
+
+On \texttt{pipe\_bend\_2d}, thresholding the continuous \texttt{RAMP-SIMP} density field leaves a detached recirculation pocket at the upper-left corner (Fig.~\ref{fig:topologies}, top two rows), raising binary dissipation to $J_{\mathrm{bin}} = 0.050455$ at $Re=20$ and $0.089334$ at $Re=100$. Because \texttt{SDM-QOIM} operates directly over $\{0,1\}^N$ at every outer iteration, even undamped 4-bit and 6-bit runs avoid this corner pocket and lower median dissipation to $0.036270\text{--}0.036881$ ($Re=20$) and $0.020928\text{--}0.021669$ ($Re=100$), beating both \texttt{RAMP-SIMP} and \texttt{SA-Sparse} ($0.041630$ and $0.029197$). On the two-inlet, two-outlet \texttt{double\_pipe\_2d} domain, however, undamped 15-iteration binary switching occasionally links the upper and lower passages through diagonal cross-bridges (Fig.~\ref{fig:topologies}, bottom two rows), leaving undamped \texttt{SDM-QOIM} ($0.3101\text{--}0.3780$ at $Re=20$; $0.1284\text{--}0.1874$ at $Re=100$) behind \texttt{RAMP-SIMP} ($0.2501$ and $0.0609$).
+
+\subsection{Systematic Ablation: Weight Precision, Proximal Damping, and Failure Boundaries}
+
+The 404 coupled runs form a structured ablation across quantization precision and outer-loop damping. Extending 3-bit quantization into closed-loop CFD confirmed that subproblem collapse causes physical channel blockage: on \texttt{double\_pipe\_2d} at $Re=100$, \texttt{SDM-QOIM-3bit} (seed 8) severed the flow path with $J_{\mathrm{bin}} = 5.472$ and $\Delta p = 139.09$. Once weight depth reached $b \ge 4$, bit precision ceased to degrade closed-loop performance across 4-bit, 6-bit, 8-bit, and FP64.
+
+Activating delayed proximal local-field damping and sensitivity EMA (\texttt{SDM-QOIM-Prox}, Eqs.~\eqref{eq:ema}--\eqref{eq:prox_schedule}) improved both median power loss and seed-to-seed spread across the pooled 40-run dataset for 4-bit ($p_{\mathrm{Holm}} = 0.0001$), 6-bit ($p_{\mathrm{Holm}} = 0.0008$), and FP64 ($p_{\mathrm{Holm}} = 0.0093$). On \texttt{pipe\_bend\_2d}, every bit depth from 4-bit to FP64 improved over undamped updates ($p_{\mathrm{Holm}} = 7.63\times 10^{-6}$): \texttt{SDM-QOIM-Prox-4bit} reached $J_{\mathrm{bin}} = 0.030878$ (IQR $0.0006$) at $Re=20$ and $0.017439$ (IQR $0.0001$, $\Delta p = 1.0202$) at $Re=100$, corresponding to 38.80\% and 80.48\% reductions below thresholded \texttt{RAMP-SIMP}, 25.83\% and 40.27\% reductions below \texttt{SA-Sparse}, and 14.87\% and 19.52\% reductions below undamped \texttt{SDM-QOIM-4bit}.
+
+On \texttt{double\_pipe\_2d} at $Re=100$, delayed proximal damping suppressed diagonal cross-bridging (Fig.~\ref{fig:proximal_ablation}g--h), lowering median dissipation by 35.60\% for 6-bit ($0.128373 \to 0.082668$, 0/10 pinched runs, 8.82\% below \texttt{SA-Sparse} at $0.090661$), by 42.85\% for 4-bit ($0.155271 \to 0.088731$, 1/10 pinched), and by 55.51\% for FP64 ($0.187392 \to 0.083365$, $p_{\mathrm{Holm}} = 0.0234$). At $Re=20$, proximal medians also declined for 4-bit ($0.377995 \to 0.242677$, slightly below \texttt{RAMP-SIMP}) and 6-bit ($0.330512 \to 0.265484$), yet 2 to 3 of 10 seeds suffered local port-neck pinching near the outlets ($J_{\mathrm{bin}} \approx 8.09\text{--}11.01$, Fig.~\ref{fig:proximal_ablation}c). Those outliers widen IQR and prevent pooled \texttt{double\_pipe\_2d} Wilcoxon tests from reaching $\alpha = 0.05$ ($p_{\mathrm{Holm}} \ge 0.1938$).
+
+\section{Mesh Independence and Brinkman-Free 3D Solid-Wall Cross-Validation}
+\label{sec:validation3d}
+
+\subsection{2D Spatial Mesh Refinement (\texorpdfstring{$1\times \to 2\times \to 3\times$}{1x to 2x to 3x})}
+
+To verify that hydraulic rankings are independent of optimization grid spacing, median converged designs from \texttt{RAMP-SIMP}, \texttt{SDM-QOIM-Prox-4bit}, and \texttt{SDM-QOIM-Prox-6bit} were re-solved on $1\times$, $2\times$, and $3\times$ refined OpenFOAM grids (27 solves, all converged below $10^{-6}$ residuals; Table~\ref{tab:mesh_independence} and Fig.~\ref{fig:3d_mesh_validation}a1--a3). All nine geometry--Reynolds--method trajectories converged monotonically from $1\times$ to $3\times$, with $2\times \to 3\times$ relative changes in $J_{\mathrm{bin}}$ falling within 1.31\%--8.41\% (and $\Delta p$ within 0.05\%--6.48\%). On the finest $120\times 120$ ($3\times$) pipe-bend mesh, the gain of quantized OIM expanded further: \texttt{SDM-QOIM-Prox-4bit} ($0.013813$) and \texttt{6-bit} ($0.014161$) reduced dissipation by 85.10\% and 84.73\% relative to \texttt{RAMP-SIMP} ($0.092712$) at $Re=100$, and by 35.12\% and 36.67\% at $Re=20$. On \texttt{double\_pipe\_2d} ($Re=100$), 4-bit ($0.088106$) and 6-bit ($0.090834$) swapped relative order narrowly on the $180\times 120$ grid while both stayed above \texttt{RAMP-SIMP} ($0.074474$). Across all 27 evaluations, the relative ordering between \texttt{SDM-QOIM-Prox} and \texttt{RAMP-SIMP} remained unchanged.
+
+\begin{table}[htbp]
+\centering
+\caption{2D Brinkman-OpenFOAM mesh independence study across $1\times$, $2\times$, and $3\times$ spatial refinement for median converged topologies.}
+\label{tab:mesh_independence}
+\small
+\setlength{\tabcolsep}{4pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{llrrrrr}
+\toprule
+Case & Method & Mesh ($N_x\times N_y$) & $J_{\mathrm{bin}}$ & $\Delta p$ & $\Delta J$ vs.\ $3\times$ & Rank Preserved \\
+\midrule
+Double Pipe ($Re=100$) & \texttt{RAMP-SIMP} & 1x (60$\times$40) & 0.060875 & 1.7701 & -18.26\% & Yes \\
+Double Pipe ($Re=100$) & \texttt{RAMP-SIMP} & 2x (120$\times$80) & 0.070439 & 2.0848 & -5.42\% & Yes \\
+Double Pipe ($Re=100$) & \texttt{RAMP-SIMP} & 3x (180$\times$120) & 0.074474 & 2.2204 & --- & Yes \\
+Double Pipe ($Re=100$) & \texttt{SDM-QOIM-Prox-4bit} & 1x (60$\times$40) & 0.096193 & 4.1033 & +9.18\% & Yes \\
+Double Pipe ($Re=100$) & \texttt{SDM-QOIM-Prox-4bit} & 2x (120$\times$80) & 0.091048 & 4.1437 & +3.34\% & Yes \\
+Double Pipe ($Re=100$) & \texttt{SDM-QOIM-Prox-4bit} & 3x (180$\times$120) & 0.088106 & 4.1418 & --- & Yes \\
+Double Pipe ($Re=100$) & \texttt{SDM-QOIM-Prox-6bit} & 1x (60$\times$40) & 0.087720 & 2.4224 & -3.43\% & Yes \\
+Double Pipe ($Re=100$) & \texttt{SDM-QOIM-Prox-6bit} & 2x (120$\times$80) & 0.089644 & 2.5618 & -1.31\% & Yes \\
+Double Pipe ($Re=100$) & \texttt{SDM-QOIM-Prox-6bit} & 3x (180$\times$120) & 0.090834 & 2.6369 & --- & Yes \\
+Pipe Bend ($Re=20$) & \texttt{RAMP-SIMP} & 1x (40$\times$40) & 0.050455 & 3.3413 & -16.81\% & Yes \\
+Pipe Bend ($Re=20$) & \texttt{RAMP-SIMP} & 2x (80$\times$80) & 0.057752 & 3.8643 & -4.78\% & Yes \\
+Pipe Bend ($Re=20$) & \texttt{RAMP-SIMP} & 3x (120$\times$120) & 0.060652 & 4.0662 & --- & Yes \\
+Pipe Bend ($Re=20$) & \texttt{SDM-QOIM-Prox-4bit} & 1x (40$\times$40) & 0.031020 & 1.6967 & -21.17\% & Yes \\
+Pipe Bend ($Re=20$) & \texttt{SDM-QOIM-Prox-4bit} & 2x (80$\times$80) & 0.036877 & 2.0284 & -6.28\% & Yes \\
+Pipe Bend ($Re=20$) & \texttt{SDM-QOIM-Prox-4bit} & 3x (120$\times$120) & 0.039350 & 2.1688 & --- & Yes \\
+Pipe Bend ($Re=20$) & \texttt{SDM-QOIM-Prox-6bit} & 1x (40$\times$40) & 0.031017 & 1.6994 & -19.25\% & Yes \\
+Pipe Bend ($Re=20$) & \texttt{SDM-QOIM-Prox-6bit} & 2x (80$\times$80) & 0.036338 & 2.0040 & -5.39\% & Yes \\
+Pipe Bend ($Re=20$) & \texttt{SDM-QOIM-Prox-6bit} & 3x (120$\times$120) & 0.038410 & 2.1244 & --- & Yes \\
+Pipe Bend ($Re=100$) & \texttt{RAMP-SIMP} & 1x (40$\times$40) & 0.089334 & 4.8412 & -3.64\% & Yes \\
+Pipe Bend ($Re=100$) & \texttt{RAMP-SIMP} & 2x (80$\times$80) & 0.091085 & 5.0138 & -1.75\% & Yes \\
+Pipe Bend ($Re=100$) & \texttt{RAMP-SIMP} & 3x (120$\times$120) & 0.092712 & 5.1100 & --- & Yes \\
+Pipe Bend ($Re=100$) & \texttt{SDM-QOIM-Prox-4bit} & 1x (40$\times$40) & 0.017452 & 1.0208 & +26.35\% & Yes \\
+Pipe Bend ($Re=100$) & \texttt{SDM-QOIM-Prox-4bit} & 2x (80$\times$80) & 0.014975 & 0.9434 & +8.41\% & Yes \\
+Pipe Bend ($Re=100$) & \texttt{SDM-QOIM-Prox-4bit} & 3x (120$\times$120) & 0.013813 & 0.9051 & --- & Yes \\
+Pipe Bend ($Re=100$) & \texttt{SDM-QOIM-Prox-6bit} & 1x (40$\times$40) & 0.017858 & 1.0270 & +26.11\% & Yes \\
+Pipe Bend ($Re=100$) & \texttt{SDM-QOIM-Prox-6bit} & 2x (80$\times$80) & 0.015349 & 0.9460 & +8.38\% & Yes \\
+Pipe Bend ($Re=100$) & \texttt{SDM-QOIM-Prox-6bit} & 3x (120$\times$120) & 0.014161 & 0.9063 & --- & Yes \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\subsection{Brinkman-Free 3D Solid-Wall OpenFOAM vs.\ SimScale Validation}
+
+Because porous Brinkman cells allow trace Darcy seepage at $\alpha_{\max}=10^4$, four converged $Re=100$ topologies were extruded to $H = 0.25\text{ m}$ watertight 3D channels and solved with pure impermeable \texttt{noSlip} walls in both OpenFOAM \texttt{simpleFoam} (mass error $\le 3.2\times 10^{-5}\%$) and SimScale's independent incompressible laminar solver (mass error $\le 2.9\times 10^{-8}\%$). Table~\ref{tab:3d_cross_validation} and Fig.~\ref{fig:3d_mesh_validation}b1--b3 report the cross-solver comparison.
+
+\begin{table}[htbp]
+\centering
+\caption{Brinkman-free 3D solid-wall (\texttt{noSlip}) laminar Navier--Stokes cross-verification ($Re=100$, $H=0.25\text{ m}$, $\nu=0.002\text{ m}^2/\text{s}$, $\rho=1\text{ kg/m}^3$) between OpenFOAM \texttt{simpleFoam} and SimScale. $^*$SimScale single-region incompressible solver rejects two disjoint solid bodies in one simulation.}
+\label{tab:3d_cross_validation}
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lrrrrrrrr}
+\toprule
+Design & OF Cells & OF $\Delta p$ (Pa) & OF $J_{\mathrm{3D}}$ (W) & OF $|U|_{\max}$ & SS Cells & SS $\Delta p$ (Pa) & SS $P_{\mathrm{pump}}$ (W) & $\Delta p$ Diff. \\
+\midrule
+\texttt{pipe\_bend\_Re100\_RAMP\_SIMP} & 68,868 & 5.5918 & 0.2304 & 3.675 & 408,815 & 6.5825 & 0.3291 & +17.7\% \\
+\texttt{pipe\_bend\_Re100\_SDM\_QOIM\_Prox\_4bit} & 76,152 & 1.4537 & 0.0563 & 1.684 & 399,707 & 2.0591 & 0.1030 & +41.6\% \\
+\texttt{double\_pipe\_Re100\_RAMP\_SIMP} & 56,316 & 4.1574 & 0.3350 & 2.528 & --- & N/A$^*$ & N/A$^*$ & --- \\
+\texttt{double\_pipe\_Re100\_SDM\_QOIM\_Prox\_6bit} & 55,212 & 4.4128 & 0.3553 & 2.861 & --- & N/A$^*$ & N/A$^*$ & --- \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.98\linewidth]{figures/fig9_3d_and_mesh_validation.png}
+  \caption{2D Brinkman-OpenFOAM mesh independence across $1\times$, $2\times$, and $3\times$ grids (a1--a3) and Brinkman-free 3D solid-wall ($H=0.25\text{ m}$, $Re=100$) cross-validation comparing OpenFOAM and SimScale pressure drops (b1) alongside $z=H/2$ mid-plane velocity magnitude contours (b2--b3).}
+  \label{fig:3d_mesh_validation}
+\end{figure}
+
+Removing Brinkman penalization confirmed the hydraulic gains on impermeable 3D walls. On the $Re=100$ pipe bend in 3D OpenFOAM, \texttt{SDM-QOIM-Prox-4bit} cut solid-wall pressure drop by 74.00\% ($5.5918 \to 1.4537\text{ Pa}$), 3D mechanical dissipation by 75.58\% ($0.2304 \to 0.0563\text{ W}$), and peak mid-plane velocity from $3.675$ to $1.684\text{ m/s}$ by eliminating the pinched corner jet seen in thresholded \texttt{RAMP-SIMP} (Fig.~\ref{fig:3d_mesh_validation}b2--b3). Independent SimScale simulations on $\sim$400k tetrahedral-plus-prism boundary-layer meshes confirmed the reduction: $\Delta p$ dropped by 68.72\% ($6.5825 \to 2.0591\text{ Pa}$), pumping power $P_{\mathrm{pump}}$ dropped by 68.72\% ($0.3291 \to 0.1030\text{ W}$), average 3D dissipation fell by 67.98\% ($0.3048 \to 0.0976\text{ W}$), and $|U|_{\max}$ fell from $3.7177$ to $1.8395\text{ m/s}$. The higher absolute $\Delta p$ in SimScale (+17.7\% and +41.6\%) arises from finer prism boundary-layer resolution along the stepped walls ($\sim$400k tetrahedral/prism cells vs.\ 69k--76k extruded hexahedral cells in OpenFOAM).
+
+On the $Re=100$ double pipe in 3D OpenFOAM, removing porous seepage reduced the dissipation gap between \texttt{SDM-QOIM-Prox-6bit} ($4.4128\text{ Pa}$, $0.3553\text{ W}$) and \texttt{RAMP-SIMP} ($4.1574\text{ Pa}$, $0.3350\text{ W}$, verified stationary from 3,000 to 5,000 iterations with $< 10^{-4}\%$ drift) from roughly 36\% in 2D Brinkman to 6.04\% in 3D solid-wall flow. Because the two separated passages form two disjoint solid bodies, SimScale's single-region incompressible solver rejected both double-pipe STLs; those geometries are therefore verified in 3D OpenFOAM only.
+
+\section{Analytical Stability, Circuit-Level SPICE Simulation, and Embedded Hardware Profiling}
+\label{sec:hardware}
+
+\subsection{Spectral-Gap Quantization Theorem and Lyapunov--SHIL Verification}
+
+Exhaustive $2^8 = 256$ and $2^{16} = 65{,}536$ enumeration in MATLAB R2021a across the three extracted OpenFOAM patches verifies Proposition~\ref{prop:quant_bound} and explains the empirical 3-bit cliff from Section~\ref{sec:subproblems} directly (Table~\ref{tab:hardware_quantization_mcu}, Part~A, and Fig.~\ref{fig:lyapunov_bound}a). At $b = 3$ bits ($Q_{\max} = 3$), the dead-zone threshold in Eq.~\eqref{eq:deadzone} is $S/6$. On \texttt{patch\_8spin} ($S = 0.5145 \Rightarrow S/6 = 0.0858 > 0.075$) and \texttt{patch\_16spin\_prox} ($S = 0.6387 \Rightarrow S/6 = 0.1064 > 0.075$), every 4-neighbor perimeter edge rounds identically to $\hat{J}_{ij} = 0$, creating 96.00\% pairwise rank inversion among the lowest 256 states of \texttt{patch\_16spin\_prox}. On \texttt{patch\_16spin}, $J = 0.075$ rounds up nearly by a factor of two to $0.14841$, destroying the unconstrained ground state and inverting 34.54\% of low-energy rankings.
+
+At $b = 4$ bits ($Q_{\max} = 7$), the dead-zone threshold drops to $S/14 \le 0.0456 < 0.075$ across all three patches. Every perimeter edge survives quantization, and both unconstrained and volume-feasible exact ground states are preserved 100\% across all patches. The analytical worst-case bound satisfies $B_{\mathrm{worst}}(4) = 0.1859 < \Delta E_{\mathrm{gap}} = 0.2195$ on \texttt{patch\_8spin} and $0.6403 < \Delta E_{\mathrm{vol}} = 1.4377$ on \texttt{patch\_16spin\_prox}; at $b = 6$, $B_{\mathrm{worst}}(6) \le 0.2651$ sits well below $\Delta E_{\mathrm{vol}}$ on all patches.
+
+High-precision continuous-time integration (\texttt{ode45}, $\mathrm{RelTol}=10^{-9}$, $\mathrm{AbsTol}=10^{-11}$, $K_s/K = 0.5$) recorded zero Lyapunov monotonicity violations ($\max \Delta E \le 0$) across all six patch-by-bit runs, confirming Proposition~\ref{prop:lyap_shil} numerically (Fig.~\ref{fig:lyapunov_bound}b). Hessian eigenvalue evaluation via Eq.~\eqref{eq:ks_crit} shows that \texttt{patch\_8spin} and \texttt{patch\_16spin\_prox} are naturally stable at $K_s/K = 0$ ($\lambda_{\min}(\mathbf{H}_0) > 0$), whereas \texttt{patch\_16spin} requires $(K_s/K)_{\mathrm{crit}} = 0.0266$ (4-bit) and $0.0357$ (6-bit) for positive-definite phase locking (Fig.~\ref{fig:shil_tolerance}a). In 200-run analog resistor-mismatch Monte Carlo sweeps ($\sigma_R \in [0\%, 10\%]$, Fig.~\ref{fig:shil_tolerance}b), \texttt{patch\_8spin} sustains 100.0\% ground-state probability up to $\sigma_R = 10\%$, while 4-bit \texttt{patch\_16spin\_prox} maintains 98.5\%--99.5\%, exceeding 6-bit (79.5\%--87.0\%) because 4-bit rounding raises $\hat{J}_{\mathrm{edge}}$ slightly from $0.075$ to $0.0912$ and widens the ground-state basin of attraction.
+
+\begin{table}[htbp]
+\centering
+\caption{Spectral-gap quantization bound verification across three extracted OpenFOAM boundary-layer patches (Part~A) and hardware-level latency and energy comparison between the 100~kHz \texttt{2N3904} differential LC oscillator circuit in LTspice and fixed-point execution on an embedded 8-bit RISC microcontroller (16~MHz clock, 32~KB Flash, 2~KB SRAM, 75~mW active power reference) (Part~B).}
+\label{tab:hardware_quantization_mcu}
+\setlength{\tabcolsep}{4pt}
+\scriptsize
+\resizebox{\linewidth}{!}{%
+\begin{tabular}{lrrrrrr}
+\toprule
+\multicolumn{7}{l}{\textbf{Part A: Spectral-Gap Quantization Bound Verification (Exact $2^N$ Enumeration)}} \\
+\midrule
+Patch & Bits $b$ & $\hat{J}_{\mathrm{edge}}$ & $B_{\mathrm{worst}}(b)$ & $\Delta E_{\mathrm{vol}}$ & GS Preserved (U/V) & Low-256 Inv. \\
+\midrule
+\texttt{patch\_8spin} ($N=8$) & 3 & 0.00000 & 0.9674 & 0.9749 & 1/1 & 10.35\% \\
+\texttt{patch\_8spin} ($N=8$) & 4 & 0.07351 & 0.1859 & 0.9749 & 1/1 & 3.40\% \\
+\texttt{patch\_8spin} ($N=8$) & 6 & 0.08299 & 0.1025 & 0.9749 & 1/1 & 0.81\% \\
+\texttt{patch\_16spin} ($N=16$) & 3 & 0.14841 & 2.5560 & 0.4072 & 0/1 & 34.54\% \\
+\texttt{patch\_16spin} ($N=16$) & 4 & 0.06361 & 0.5422 & 0.4072 & 1/1 & 26.67\% \\
+\texttt{patch\_16spin} ($N=16$) & 6 & 0.07181 & 0.1457 & 0.4072 & 1/1 & 7.53\% \\
+\texttt{patch\_16spin\_prox} ($N=16$) & 3 & 0.00000 & 2.7343 & 1.4377 & 0/1 & 96.00\% \\
+\texttt{patch\_16spin\_prox} ($N=16$) & 4 & 0.09124 & 0.6403 & 1.4377 & 1/1 & 16.94\% \\
+\texttt{patch\_16spin\_prox} ($N=16$) & 6 & 0.08241 & 0.2651 & 1.4377 & 1/1 & 5.52\% \\
+\midrule
+\multicolumn{7}{l}{\textbf{Part B: Physical Circuit (LTspice) vs.\ Embedded 8-Bit RISC Microcontroller Measurements}} \\
+\midrule
+Platform / Mode & Patch & Runs & Median Time & GS Acc. & Energy ($\mu$J) & Ratio vs.\ Analog \\
+\midrule
+LTspice \texttt{2N3904} LC OIM (4-bit, $\sigma=0\%$) & \texttt{patch\_8spin} & 1 & 182.0~$\mu$s & 100.0\% & 9.20 & $1.0\times$ \\
+LTspice \texttt{2N3904} LC OIM (4-bit, $\sigma=1\%$) & \texttt{patch\_8spin} & 30 & 182.0~$\mu$s & 100.0\% & 9.17 & $1.0\times$ \\
+LTspice \texttt{2N3904} LC OIM (4-bit, $\sigma=5\%$) & \texttt{patch\_8spin} & 30 & 234.5~$\mu$s & 40.0\% & 11.99 & $1.3\times$ \\
+LTspice \texttt{2N3904} LC OIM (6-bit, $\sigma=0\%$) & \texttt{patch\_8spin} & 1 & 192.0~$\mu$s & 100.0\% & 9.72 & $1.0\times$ \\
+LTspice \texttt{2N3904} LC OIM (6-bit, $\sigma=1\%$) & \texttt{patch\_8spin} & 30 & 185.5~$\mu$s & 90.0\% & 9.45 & $1.0\times$ \\
+LTspice \texttt{2N3904} LC OIM (6-bit, $\sigma=5\%$) & \texttt{patch\_8spin} & 30 & 233.5~$\mu$s & 33.3\% & 12.05 & $1.2\times$ \\
+Embedded 8-bit RISC MCU (Fixed-pt OIM, 4-bit) & \texttt{patch\_8spin} & 30 & 142.688~ms & 100.0\% & 10,701.60 & $1{,}163.2\times$ \\
+Embedded 8-bit RISC MCU (Fixed-pt OIM, 6-bit) & \texttt{patch\_8spin} & 30 & 142.686~ms & 100.0\% & 10,701.45 & $1{,}101.0\times$ \\
+Embedded 8-bit RISC MCU (Exact $2^8$ Scan) & \texttt{patch\_8spin} & 1 & 4.304~ms & 100.0\% & 322.80 & $35.1\times$ / $33.2\times$ \\
+Embedded 8-bit RISC MCU (Fixed-pt OIM, 4-bit) & \texttt{patch\_16spin\_prox} & 30 & 278.792~ms & 100.0\% & 20,909.40 & --- \\
+Embedded 8-bit RISC MCU (Fixed-pt OIM, 6-bit) & \texttt{patch\_16spin\_prox} & 30 & 278.774~ms & 80.0\% & 20,908.05 & --- \\
+Embedded 8-bit RISC MCU (Greedy Swap) & \texttt{patch\_16spin\_prox} & 30 & 53.114~ms & 100.0\% & 3,983.55 & --- \\
+Embedded 8-bit RISC MCU (Exact $2^{16}$ Scan) & \texttt{patch\_16spin\_prox} & 1 & 2,677.776~ms & 100.0\% & 200,833.20 & --- \\
+\bottomrule
+\end{tabular}
+}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\linewidth]{figures/fig6_lyapunov_quantization_bound.png}
+  \caption{Analytical worst-case quantization perturbation $B_{\mathrm{worst}}(b)$ and observed $\max|\Delta E|$ against volume-feasible spectral gaps $\Delta E_{\mathrm{gap,vol}}$, showing the $b \le 3$ dead-zone collapse and $b \ge 4$ safe regime (a); continuous-time \texttt{ode45} Lyapunov energy decrease and $\dot{E} = -\sum \dot{\phi}_i^2 \le 0$ verification with zero violations (b).}
+  \label{fig:lyapunov_bound}
+\end{figure}
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.95\linewidth]{figures/fig7_shil_stability_tolerance.png}
+  \caption{Minimum equilibrium Hessian eigenvalue $\lambda_{\min}(\mathbf{H})$ versus SHIL injection ratio $K_s/K$ identifying critical phase-locking thresholds (a) and 200-run analog resistor-mismatch Monte Carlo ground-state success probability up to $\sigma_R = 10\%$ (b).}
+  \label{fig:shil_tolerance}
+\end{figure}
+
+\subsection{100~kHz \texorpdfstring{\texttt{2N3904}}{2N3904} LC Circuit SPICE Simulation vs.\ Embedded 8-Bit RISC Execution}
+
+Transistor-level transient simulations in LTspice on \texttt{patch\_8spin} confirm 100~kHz differential tank oscillation and $0^\circ / 180^\circ$ ($\pm 6.6^\circ$) SHIL phase locking onto the certified MILP ground state $\mathbf{s}^* = [-1,\allowbreak -1,\allowbreak -1,\allowbreak +1,\allowbreak -1,\allowbreak -1,\allowbreak +1,\allowbreak +1]$ (Fig.~\ref{fig:ltspice_circuit}a--b). Under nominal parameters (Table~\ref{tab:hardware_quantization_mcu}, Part~B), the 4-bit circuit settles in $182.0\text{ }\mu\text{s}$ at $50.54\text{ mW}$ average power ($9.20\text{ }\mu\text{J}$ via Eq.~\eqref{eq:energy_analog}), while the 6-bit circuit settles in $192.0\text{ }\mu\text{s}$ at $50.63\text{ mW}$ ($9.72\text{ }\mu\text{J}$).
+
+In 30-run RLC Monte Carlo sweeps (Fig.~\ref{fig:ltspice_circuit}c), 1\% passive tolerance preserves 100.0\% ground-state accuracy for 4-bit ($9.17\text{ }\mu\text{J}$ median) and 90.0\% for 6-bit ($9.45\text{ }\mu\text{J}$). At 5\% R/L/C tolerance, ground-state accuracy drops sharply to 40.0\% (4-bit) and 33.3\% (6-bit), with median settling times stretching to $233.5\text{--}234.5\text{ }\mu\text{s}$. This departure from the resistor-only macromodel in Fig.~\ref{fig:shil_tolerance}b matches Eq.~\eqref{eq:lc_detuning} quantitatively: 5\% inductor and capacitor spread shifts individual tank frequencies by $\sigma_f \approx \pm 3.54\text{ kHz}$, pushing oscillators outside the 100~kHz SHIL locking bandwidth.
+
+\begin{figure}[htbp]
+  \centering
+  \includegraphics[width=0.98\linewidth]{figures/fig8_ltspice_8spin_circuit.png}
+  \caption{LTspice transient verification of the 8-spin 100~kHz \texttt{2N3904} differential LC oscillator OIM: steady-state phase-locked tank waveforms (a), SHIL phase binarization settling at $192\text{ }\mu\text{s}$ for 6-bit weights (b), and 30-run Monte Carlo ground-state accuracy and solution energy across 0\%, 1\%, and 5\% RLC tolerances (c).}
+  \label{fig:ltspice_circuit}
+\end{figure}
+
+Compiled and measured directly on the physical 16~MHz 8-bit embedded RISC microcontroller, the fixed-point OIM kernel occupies 5,862~bytes of program Flash (18.17\% of 32,256~B) and 262~bytes of static SRAM (12.79\% of 2,048~B), leaving 1,689~bytes free at runtime. A single fixed-point lattice update takes $501.60\text{ }\mu\text{s}$ on \texttt{patch\_8spin} and $1{,}046.46\text{ }\mu\text{s}$ on \texttt{patch\_16spin\_prox}. Complete fixed-point OIM convergence on \texttt{patch\_8spin} requires 142.688~ms (4-bit, 100.0\% accuracy) and 142.686~ms (6-bit, 100.0\% accuracy), consuming $10{,}701.60\text{ }\mu\text{J}$ and $10{,}701.45\text{ }\mu\text{J}$, which corresponds to $\eta_E = 1{,}163.2\times$ and $1{,}101.0\times$ the energy of the 100~kHz analog LC circuit solving the identical CFD patch (Eq.~\eqref{eq:energy_mcu}). Even exhaustive $2^8$ digital enumeration on the embedded processor (4.304~ms, $322.80\text{ }\mu\text{J}$) consumes $35.1\times$ (vs.\ 4-bit) to $33.2\times$ (vs.\ 6-bit) more energy than the analog circuit. Scaling from 8 to 16 spins exposes exponential digital growth directly on silicon: exhaustive $2^{16}$ enumeration on \texttt{patch\_16spin\_prox} jumps $622.2\times$ in latency to 2,677.776~ms ($200{,}833.20\text{ }\mu\text{J} = 0.201\text{ J}$), whereas fixed-point OIM scales linearly to 278.792~ms ($20{,}909.40\text{ }\mu\text{J}$, 100.0\% accuracy at 4-bit; 80.0\% at 6-bit) and greedy swap requires 53.114~ms ($3{,}983.55\text{ }\mu\text{J}$).
+
+\section{Discussion}
+\label{sec:discussion}
+
+\subsection{Mechanism of Four-Bit Sufficiency and Implicit Regularization}
+
+The empirical transition between 3-bit failure and 4-bit sufficiency across 360 subproblems (Table~\ref{tab:exp1a_subproblems}) and exact $2^N$ spectral verification (Table~\ref{tab:hardware_quantization_mcu}) follows directly from Proposition~\ref{prop:quant_bound}. Failure at $b \le 3$ is not driven by diffuse rounding noise, but by the ratio of uniform perimeter coupling $J_{\mathrm{edge}}$ to full-scale local-field amplitude $S$. Whenever $S / (2 Q_{\max}) > J_{\mathrm{edge}}$, mid-tread rounding zeroes every spatial coupling edge ($\hat{J}_{ij} = 0$), breaking the 4-neighbor lattice into decoupled spin thresholds that fragment fluid boundaries and trigger closed-loop channel blockage. At $b \ge 4$ ($Q_{\max} \ge 7$), $J_{\mathrm{edge}}$ clears the dead zone on every extracted adjoint field and $B_{\mathrm{worst}}(b)$ falls below the volume-feasible spectral gap. The slight advantage of 4-bit over FP64 on subproblems ($-0.502\%$ median gap, $p_{\mathrm{Holm}} = 0.0002$) and on 200-run Monte Carlo accuracy for \texttt{patch\_16spin\_prox} (98.5\%--99.5\% vs.\ 79.5\%--87.0\% at 6-bit) reflects quantization-induced implicit regularization: rounding $J_{\mathrm{edge}} = 0.075$ upward to $0.0912$ slightly strengthens perimeter cohesion relative to flat-plateau sensitivity noise, widening the ground-state basin of attraction without displacing the global optimum. For circuit designers, this finding shows that high-resolution 8- to 12-bit coupling DACs are unnecessary for laminar fluid topology QUBOs; 4- to 6-bit programmable weights match floating-point accuracy while reducing routing area and static power.
+
+\subsection{Zero-Interconnect Proximal Damping and Multi-Port Failure Boundaries}
+
+Continuous fluid topology optimizers depend on small move limits and spatial filters to prevent channels from pinching off between iterations \cite{svanberg1987,sigmund2007}. Direct binary optimization lacks an intermediate gray state, explaining why undamped \texttt{SDM-QOIM} developed diagonal cross-bridges on \texttt{double\_pipe\_2d}. Using the binary identity $x_i^2 = x_i$ in Eq.~\eqref{eq:prox_identity} resolves this trade-off without altering hardware connectivity: a quadratic step penalty collapses strictly into a local bias shift $h_i$ while keeping the 4-neighbor graph fixed (Proposition~\ref{prop:complexity}). Delaying proximal activation until iteration 8 proved necessary so that initial macro-scale channel routing establishes before inertia is applied. Even under delayed damping, 2--3 of 10 seeds on \texttt{double\_pipe\_2d} at $Re=20$ pinched near outlet ports. In viscous low-Reynolds flow, adjoint gradients are spatially diffuse compared to convection-dominated jets at $Re=100$, making narrow two-channel necks vulnerable to single-step boundary erosion under global volume conservation. Eliminating this residual failure mode in industrial workflows will require local connectivity protection, such as frozen 1-cell fluid collars adjacent to inlet and outlet ports or adaptive escalation of $\lambda_{\mathrm{tr}}$ triggered automatically whenever $\Delta p$ rises across consecutive iterations.
+
+\subsection{Macromodel Mismatch vs.\ Physical LC Tank Frequency Detuning}
+
+Juxtaposing Fig.~\ref{fig:shil_tolerance}b and Fig.~\ref{fig:ltspice_circuit}c reveals a hardware constraint that abstract phase-macromodel simulations alone can miss. In the ideal macromodel (Eq.~\eqref{eq:oim_ode}), all oscillators share identical natural frequency $\omega_0$, so resistive coupling mismatch up to $\sigma_R = 10\%$ causes little loss in accuracy as long as the quantized Ising Hamiltonian preserves its ground state. In a physical LC oscillator circuit, by contrast, 5\% component tolerances perturb inductors and capacitors directly, spreading individual tank resonant frequencies by $\sigma_f / f_0 \approx \pm 3.54\%$ (Eq.~\eqref{eq:lc_detuning}). That frequency spread injects non-gradient detuning terms $\Delta\omega_i$ that push oscillators outside the Adler--SHIL locking cone \cite{adler1946,razavi2004}, dropping ground-state success from 100\% (at 1\% tolerance) to 33.3\%--40.0\% (at 5\% tolerance). Physical discrete prototypes must therefore specify $\le 1\%$ metal-film resistors, 1--2\% NP0/C0G dielectric capacitors, matched inductors, and low-noise regulated supply rails isolated from digital host-interface switching transients. At larger array scales, integrated CMOS ring-oscillator fabrics with per-node varactor or current-starved frequency calibration \cite{moy2022,lo2023} provide a direct path to bound $\Delta f / f_0$ within the locking cone.
+
+\subsection{Porous-to-Solid 3D Transferability and Cross-Solver Effects}
+
+A frequent concern in Brinkman fluid topology optimization is that porous-medium comparisons can favor designs that exploit residual Darcy seepage through $\alpha_{\max}$ walls \cite{alexandersen2020}. Extruding converged $Re=100$ topologies into watertight 3D solid-wall channels and verifying them independently in OpenFOAM and SimScale addresses that concern directly. On \texttt{pipe\_bend\_2d}, the 3D solid-wall pressure-drop reduction ($-74.00\%$ in OpenFOAM; $-68.72\%$ in SimScale) tracks the 2D Brinkman reduction ($-78.93\%$) closely, confirming that eliminating the thresholded \texttt{RAMP-SIMP} corner pocket yields a real hydraulic improvement. On \texttt{double\_pipe\_2d}, removing porous leakage narrowed the dissipation gap between \texttt{SDM-QOIM-Prox-6bit} and \texttt{RAMP-SIMP} from roughly 36\% in 2D Brinkman down to 6.04\% in 3D solid-wall flow, showing that part of the apparent 2D Brinkman advantage of continuous relaxation came from smoother porous wall transitions rather than purely superior solid-wall channel geometry. The systematic positive $\Delta p$ offset in SimScale relative to 3D OpenFOAM (+17.7\% and +41.6\%) reflects SimScale's $\sim$400k tetrahedral-plus-prism mesh resolving steeper near-wall velocity gradients along stepped solid faces than the 69k--76k extruded hexahedral OpenFOAM mesh; both solvers concur on the 68.7\%--74.0\% relative hydraulic gain.
+
+\subsection{Hardware Energy Scaling, 3D Spatial Tiling, and Turbulent Extensions}
+
+The $1{,}101\times\text{--}1{,}163\times$ energy advantage of the 100~kHz analog LC OIM over fixed-point OIM execution on the 16~MHz embedded 8-bit RISC processor (and $33.2\times\text{--}35.1\times$ even over $2^8$ brute-force scanning) stems from parallel continuous-time physical relaxation versus sequential digital ODE integration. Because analog OIM settling time scales weakly with lattice size at fixed node degree \cite{wang2021,moy2022}, whereas exact digital enumeration grows as $O(2^N)$ (jumping $622.2\times$ in latency from 8 to 16 spins on silicon), the energy gap widens rapidly with problem scale. Full 3D engineering fluid domains ($10^5\text{--}10^6$ cells) exceed the spin capacity of any single physical oscillator chip; however, because \texttt{SDM-QOIM-Prox} uses strictly nearest-neighbor couplings and a scalar dual bias $\mu$, large 3D domains decompose naturally via overlapping block-coordinate spatial tiling, where frozen spins along tile boundaries enter directly as fixed local-field offsets $h_i$. Extending this solver beyond steady laminar flow ($Re \le 100$) to turbulent RANS regimes \cite{dilgen2018} will increase spatial variance in adjoint eddy-viscosity sensitivities, likely shifting the practical hardware bit-depth target from 4 bits to 6 bits while retaining the planar sparse coupling topology.
+
+\section{Conclusions}
+\label{sec:conclusions}
+
+This study formulated and validated a strictly 4-nearest-neighbor, low-precision Oscillator Ising Machine (\texttt{SDM-QOIM-Prox}) for NP-hard volume-constrained discrete fluid topology optimization across continuous adjoint CFD, analytical spectral bounds, independent 3D solid-wall verification, transistor-level SPICE simulation, and embedded hardware measurements. Shifting both global volume enforcement (via monotonic dual modulation $\mu$) and outer-loop binary step stabilization (via delayed proximal local-field damping) exclusively into the linear bias $h_i$ eliminates dense $O(N^2)$ volume penalties and cuts interconnect counts by $105.0\times$ to $612.5\times$ on the evaluated 2D grids.
+
+Finite-difference adjoint verification ($r = 0.9998$, 100\% sign agreement), 360 paired real-field subproblem benchmarks against exact HiGHS MILP, and exhaustive $2^N$ spectral analysis jointly establish a sharp 4-bit weight sufficiency threshold: 3-bit quantization collapses into a $\hat{J}_{ij}=0$ dead zone (20.88\% optimality gap; up to 96.00\% low-energy rank inversion), whereas 4-bit precision preserves exact ground states on all extracted patches and matches 64-bit floating-point accuracy (1.48\% vs.\ 2.34\% median gap). Across 404 coupled 2D OpenFOAM runs, proximal 4-bit and 6-bit \texttt{SDM-QOIM-Prox} reduced pipe-bend binary dissipation by 38.80\% ($Re=20$) and 80.48\% ($Re=100$) relative to thresholded RAMP-SIMP ($p_{\mathrm{Holm}} = 7.63\times 10^{-6}$) and lowered $Re=100$ double-pipe dissipation by 35.60\% relative to undamped binary updates, while transparently documenting low-$Re$ multi-port pinching in 2--3 of 10 seeds. Spatial refinement ($1\times\text{--}3\times$, 27 solves) and Brinkman-free 3D solid-wall cross-validation in OpenFOAM ($-74.00\%$ $\Delta p$) and SimScale ($-68.72\%$ $\Delta p$) confirmed physical transferability. Finally, 100~kHz \texttt{2N3904} LC oscillator SPICE simulations solved extracted 8-spin CFD patches in 182.0--192.0~$\mu$s at 9.20--9.72~$\mu$J (100\% accuracy at 1\% RLC tolerance, requiring matched $\le 1\%$ passives to avoid tank detuning), yielding a $1{,}101\times\text{--}1{,}163\times$ energy reduction relative to fixed-point OIM execution measured directly on a 16~MHz 8-bit embedded RISC microcontroller.
+
+\section*{Statements and Declarations}
+
+\noindent\textbf{Data and Code Availability.} All compiled OpenFOAM adjoint solver sources (\texttt{brinkmanAdjointFoam}), C/OpenMP \texttt{SDM-QOIM} source code, Python benchmark and statistical scripts, MATLAB R2021a stability scripts, LTspice netlists, Proteus E24/E96 design packages, embedded 8-bit RISC C firmware, and raw summary CSV datasets are maintained in the companion repository (\url{https://github.com/muh-mirac-ozer/cfd-oim-project}) and archived publicly upon publication.
+
+\medskip
+\noindent\textbf{Competing Interests.} The author declares no competing financial or non-financial interests relevant to the content of this article.
+
+\medskip
+\noindent\textbf{Funding.} No external grant funding was received for conducting this study.
+
+\begin{thebibliography}{70}
+
+\bibitem{borrvall2003}
+T.~Borrvall and J.~Petersson, ``Topology optimization of fluids in Stokes flow,'' \emph{International Journal for Numerical Methods in Fluids}, vol.~41, no.~1, pp.~77--107, 2003.
+
+\bibitem{bendsoe2003}
+M.~P.~Bends{\o}e and O.~Sigmund, \emph{Topology Optimization: Theory, Methods, and Applications}, 2nd~ed., Berlin: Springer, 2003.
+
+\bibitem{alexandersen2020}
+J.~Alexandersen and C.~S.~Andreasen, ``A review of topology optimisation for fluid-based problems,'' \emph{Fluids}, vol.~5, no.~1, p.~29, 2020.
+
+\bibitem{evgrafov2005}
+A.~Evgrafov, ``The limits of porous materials in the topology optimization of Stokes flows,'' \emph{SIAM Journal on Control and Optimization}, vol.~44, no.~1, pp.~263--284, 2005.
+
+\bibitem{gersborg2005}
+A.~Gersborg-Hansen, O.~Sigmund, and R.~B.~Haber, ``Topology optimization of channel flow problems,'' \emph{Structural and Multidisciplinary Optimization}, vol.~30, no.~3, pp.~181--192, 2005.
+
+\bibitem{olesen2006}
+L.~H.~Olesen, F.~Okkels, and H.~Bruus, ``A high-level programming-language implementation of topology optimization applied to steady-state Navier--Stokes flow,'' \emph{International Journal for Numerical Methods in Engineering}, vol.~65, no.~7, pp.~975--1001, 2006.
+
+\bibitem{guest2006}
+J.~K.~Guest and J.~H.~Pr\'{e}vost, ``Topology optimization of creeping fluid flows using a Darcy--Stokes finite element,'' \emph{International Journal for Numerical Methods in Engineering}, vol.~66, no.~3, pp.~461--484, 2006.
+
+\bibitem{andreasen2009}
+C.~S.~Andreasen, A.~R.~Gersborg, and O.~Sigmund, ``Topology optimization of microfluidic mixers,'' \emph{International Journal for Numerical Methods in Fluids}, vol.~61, no.~5, pp.~498--513, 2009.
+
+\bibitem{kreissl2011}
+S.~Kreissl, G.~Pingen, and K.~Maute, ``Topology optimization for unsteady flow,'' \emph{International Journal for Numerical Methods in Engineering}, vol.~87, no.~13, pp.~1229--1253, 2011.
+
+\bibitem{deng2011}
+Y.~Deng, Z.~Liu, P.~Zhang, Y.~Liu, and Y.~Wu, ``Topology optimization of unsteady incompressible Navier--Stokes flows,'' \emph{Journal of Computational Physics}, vol.~230, no.~17, pp.~6688--6703, 2011.
+
+\bibitem{pingen2007}
+G.~Pingen, A.~Evgrafov, and K.~Maute, ``Topology optimization of flow domains using the lattice Boltzmann method,'' \emph{Structural and Multidisciplinary Optimization}, vol.~34, no.~6, pp.~507--524, 2007.
+
+\bibitem{yaji2015}
+K.~Yaji, T.~Yamada, S.~Kubo, K.~Izui, and S.~Nishiwaki, ``A topology optimization method for a coupled thermal--fluid problem using level set boundary expressions,'' \emph{International Journal of Heat and Mass Transfer}, vol.~81, pp.~878--888, 2015.
+
+\bibitem{dbouk2017}
+T.~Dbouk, ``A review about the engineering design of optimal heat transfer systems using topology optimization,'' \emph{Applied Thermal Engineering}, vol.~112, pp.~841--854, 2017.
+
+\bibitem{papoutsis2016}
+E.~M.~Papoutsis-Kiachagias and K.~C.~Giannakoglou, ``Continuous adjoint methods for turbulent flows, applied to shape and topology optimization: Industrial applications,'' \emph{Archives of Computational Methods in Engineering}, vol.~23, no.~2, pp.~255--299, 2016.
+
+\bibitem{dilgen2018}
+C.~B.~Dilgen, S.~B.~Dilgen, D.~R.~Fuhrman, O.~Sigmund, and B.~S.~Lazarov, ``Topology optimization of turbulent flows,'' \emph{Computer Methods in Applied Mechanics and Engineering}, vol.~331, pp.~363--393, 2018.
+
+\bibitem{othmer2008}
+C.~Othmer, ``A continuous adjoint formulation for the computation of topological and surface sensitivities of ducted flows,'' \emph{International Journal for Numerical Methods in Fluids}, vol.~58, no.~8, pp.~861--877, 2008.
+
+\bibitem{weller1998}
+H.~G.~Weller, G.~Tabor, H.~Jasak, and C.~Fureby, ``A tensorial approach to computational continuum mechanics using object-oriented techniques,'' \emph{Computers in Physics}, vol.~12, no.~6, pp.~620--631, 1998.
+
+\bibitem{stolpe2001}
+M.~Stolpe and K.~Svanberg, ``An alternative interpolation scheme for minimum compliance topology optimization,'' \emph{Structural and Multidisciplinary Optimization}, vol.~22, no.~2, pp.~116--124, 2001.
+
+\bibitem{svanberg1987}
+K.~Svanberg, ``The method of moving asymptotes---a new method for structural optimization,'' \emph{International Journal for Numerical Methods in Engineering}, vol.~24, no.~2, pp.~359--373, 1987.
+
+\bibitem{sigmund2007}
+O.~Sigmund, ``Morphology-based black and white filters for topology optimization,'' \emph{Structural and Multidisciplinary Optimization}, vol.~33, no.~4--5, pp.~401--424, 2007.
+
+\bibitem{lazarov2011}
+B.~S.~Lazarov and O.~Sigmund, ``Filters in topology optimization based on Helmholtz-type differential equations,'' \emph{International Journal for Numerical Methods in Engineering}, vol.~86, no.~6, pp.~765--781, 2011.
+
+\bibitem{wang2011}
+F.~Wang, B.~S.~Lazarov, and O.~Sigmund, ``On projection methods, convergence and robust formulations in topology optimization,'' \emph{Structural and Multidisciplinary Optimization}, vol.~43, no.~6, pp.~767--784, 2011.
+
+\bibitem{sigmund2013}
+O.~Sigmund and K.~Maute, ``Topology optimization approaches: A comparative review,'' \emph{Structural and Multidisciplinary Optimization}, vol.~48, no.~6, pp.~1031--1055, 2013.
+
+\bibitem{challis2009}
+V.~J.~Challis and J.~K.~Guest, ``Level set topology optimization of fluids in Stokes flow,'' \emph{International Journal for Numerical Methods in Engineering}, vol.~79, no.~10, pp.~1284--1308, 2009.
+
+\bibitem{villanueva2017}
+C.~H.~Villanueva and K.~Maute, ``CutFEM topology optimization of 3D laminar incompressible flow problems,'' \emph{Computer Methods in Applied Mechanics and Engineering}, vol.~322, pp.~426--449, 2017.
+
+\bibitem{svanberg2007}
+K.~Svanberg and M.~Werme, ``Sequential integer programming methods for stress constrained topology optimization,'' \emph{Structural and Multidisciplinary Optimization}, vol.~34, no.~4, pp.~277--299, 2007.
+
+\bibitem{liang2019}
+Y.~Liang and G.~Cheng, ``Topology optimization via sequential integer programming and canonical relaxation algorithm,'' \emph{International Journal for Numerical Methods in Engineering}, vol.~119, no.~11, pp.~1124--1147, 2019.
+
+\bibitem{sivapuram2018}
+R.~Sivapuram and R.~Picelli, ``Topology optimization of binary structures using integer linear programming,'' \emph{Finite Elements in Analysis and Design}, vol.~139, pp.~49--61, 2018.
+
+\bibitem{stolpe2016}
+M.~Stolpe, ``Truss optimization with discrete design variables: A critical review,'' \emph{Structural and Multidisciplinary Optimization}, vol.~53, no.~2, pp.~349--374, 2016.
+
+\bibitem{garey1976}
+M.~R.~Garey, D.~S.~Johnson, and L.~Stockmeyer, ``Some simplified NP-complete graph problems,'' \emph{Theoretical Computer Science}, vol.~1, no.~3, pp.~237--267, 1976.
+
+\bibitem{barahona1982}
+F.~Barahona, ``On the computational complexity of Ising spin glass models,'' \emph{Journal of Physics A: Mathematical and General}, vol.~15, no.~10, pp.~3241--3253, 1982.
+
+\bibitem{lucas2014}
+A.~Lucas, ``Ising formulations of many NP problems,'' \emph{Frontiers in Physics}, vol.~2, p.~5, 2014.
+
+\bibitem{huangfu2018}
+Q.~Huangfu and J.~A.~J.~Hall, ``Parallelizing the dual revised simplex method,'' \emph{Mathematical Programming Computation}, vol.~10, no.~1, pp.~119--142, 2018.
+
+\bibitem{glover2019}
+F.~Glover, G.~Kochenberger, and Y.~Du, ``Quantum bridge analytics I: A tutorial on formulating and using QUBO models,'' \emph{4OR}, vol.~17, no.~4, pp.~335--371, 2019.
+
+\bibitem{mohseni2022}
+N.~Mohseni, P.~L.~McMahon, and T.~Byrnes, ``Ising machines as hardware solvers of combinatorial optimization problems,'' \emph{Nature Reviews Physics}, vol.~4, no.~6, pp.~363--379, 2022.
+
+\bibitem{kirkpatrick1983}
+S.~Kirkpatrick, C.~D.~Gelatt, and M.~P.~Vecchi, ``Optimization by simulated annealing,'' \emph{Science}, vol.~220, no.~4598, pp.~671--680, 1983.
+
+\bibitem{inagaki2016}
+T.~Inagaki, Y.~Haribara, K.~Igarashi, T.~Sonobe, S.~Tamate, T.~Honjo, A.~Marandi, P.~L.~McMahon, T.~Umeki, K.~Enbutsu, O.~Tadanaga, H.~Takenouchi, K.~Aihara, K.~Kawarabayashi, K.~Inoue, S.~Utsunomiya, and H.~Takesue, ``A coherent Ising machine for 2000-node optimization problems,'' \emph{Science}, vol.~354, no.~6312, pp.~603--606, 2016.
+
+\bibitem{mcmahon2016}
+P.~L.~McMahon, A.~Marandi, Y.~Haribara, R.~Hamerly, C.~Langrock, S.~Tamate, T.~Inagaki, H.~Takesue, S.~Utsunomiya, K.~Aihara, R.~L.~Byer, M.~M.~Fejer, H.~Mabuchi, and Y.~Yamamoto, ``A fully programmable 100-spin coherent Ising machine with all-to-all connections,'' \emph{Science}, vol.~354, no.~6312, pp.~614--617, 2016.
+
+\bibitem{honjo2021}
+T.~Honjo, T.~Sonobe, K.~Inaba, T.~Inagaki, T.~Ikuta, Y.~Yamada, T.~Kazama, K.~Enbutsu, T.~Umeki, R.~Kasahara, K.~Kawarabayashi, and H.~Takesue, ``100,000-spin coherent Ising machine,'' \emph{Science Advances}, vol.~7, no.~40, p.~eabh0952, 2021.
+
+\bibitem{goto2019}
+H.~Goto, K.~Tatsumura, and A.~R.~Dixon, ``Combinatorial optimization by simulating adiabatic bifurcations in nonlinear Hamiltonian systems,'' \emph{Science Advances}, vol.~5, no.~4, p.~eaav2372, 2019.
+
+\bibitem{goto2021}
+H.~Goto, K.~Endo, M.~Suzuki, Y.~Sakai, T.~Kanao, Y.~Hamakawa, R.~Hidaka, M.~Yamasaki, and K.~Tatsumura, ``High-performance combinatorial optimization based on classical mechanics,'' \emph{Science Advances}, vol.~7, no.~6, p.~eabe7953, 2021.
+
+\bibitem{wang2019}
+T.~Wang and J.~Roychowdhury, ``OIM: Oscillator-based Ising machines for solving combinatorial optimisation problems,'' in \emph{Unconventional Computation and Natural Computation (UCNC 2019)}, Lecture Notes in Computer Science, vol.~11493, pp.~232--256, Springer, 2019.
+
+\bibitem{chou2019}
+J.~Chou, S.~Bramhavar, S.~Ghosh, and W.~Herzog, ``Analog coupled oscillator based weighted Ising machine,'' \emph{Scientific Reports}, vol.~9, p.~14786, 2019.
+
+\bibitem{wang2021}
+T.~Wang, L.~Wu, P.~Nobel, and J.~Roychowdhury, ``Solving combinatorial optimisation problems using oscillator based Ising machines,'' \emph{Natural Computing}, vol.~20, no.~2, pp.~287--306, 2021.
+
+\bibitem{adler1946}
+R.~Adler, ``A study of locking phenomena in oscillators,'' \emph{Proceedings of the IRE}, vol.~34, no.~6, pp.~351--357, 1946.
+
+\bibitem{kuramoto1984}
+Y.~Kuramoto, \emph{Chemical Oscillations, Waves, and Turbulence}, Berlin: Springer, 1984.
+
+\bibitem{razavi2004}
+B.~Razavi, ``A study of injection locking and pulling in oscillators,'' \emph{IEEE Journal of Solid-State Circuits}, vol.~39, no.~9, pp.~1415--1424, 2004.
+
+\bibitem{bashar2020}
+M.~K.~Bashar, A.~Mallick, D.~S.~Truesdell, B.~H.~Calhoun, S.~Joshi, and N.~Shukla, ``Experimental demonstration of a reconfigurable coupled oscillator platform to solve the Max-Cut problem,'' \emph{IEEE Journal on Exploratory Solid-State Computational Devices and Circuits}, vol.~6, no.~2, pp.~116--121, 2020.
+
+\bibitem{dutta2021}
+S.~Dutta, A.~Khanna, A.~S.~Assoa, H.~Paik, D.~G.~Schlom, Z.~Toroczkai, A.~Raychowdhury, and S.~Datta, ``An Ising Hamiltonian solver based on coupled stochastic phase-transition nano-oscillators,'' \emph{Nature Electronics}, vol.~4, no.~7, pp.~502--512, 2021.
+
+\bibitem{ahmed2021}
+I.~Ahmed, P.-W.~Chiu, W.~Moy, and C.~H.~Kim, ``A probabilistic compute fabric based on coupled ring oscillators for solving combinatorial optimization problems,'' \emph{IEEE Journal of Solid-State Circuits}, vol.~56, no.~9, pp.~2870--2880, 2021.
+
+\bibitem{moy2022}
+W.~Moy, I.~Ahmed, P.-W.~Chiu, J.~Mayer, S.~S.~Sapatnekar, and C.~H.~Kim, ``A 1,968-node coupled ring oscillator circuit for combinatorial optimization problem solving,'' \emph{Nature Electronics}, vol.~5, no.~5, pp.~310--317, 2022.
+
+\bibitem{lo2023}
+H.~Lo, W.~Moy, H.~Yu, S.~Sapatnekar, and C.~H.~Kim, ``An Ising solver chip based on coupled ring oscillators with a 48-node all-to-all connected array architecture,'' \emph{Nature Electronics}, vol.~6, no.~10, pp.~771--778, 2023.
+
+\bibitem{rockafellar1976}
+R.~T.~Rockafellar, ``Monotone operators and the proximal point algorithm,'' \emph{SIAM Journal on Control and Optimization}, vol.~14, no.~5, pp.~877--898, 1976.
+
+\bibitem{boyd2011}
+S.~Boyd, N.~Parikh, E.~Chu, B.~Peleato, and J.~Eckstein, ``Distributed optimization and statistical learning via the alternating direction method of multipliers,'' \emph{Foundations and Trends in Machine Learning}, vol.~3, no.~1, pp.~1--122, 2011.
+
+\bibitem{parikh2014}
+N.~Parikh and S.~Boyd, ``Proximal algorithms,'' \emph{Foundations and Trends in Optimization}, vol.~1, no.~3, pp.~127--239, 2014.
+
+\bibitem{patankar1972}
+S.~V.~Patankar and D.~B.~Spalding, ``A calculation procedure for heat, mass and momentum transfer in three-dimensional parabolic flows,'' \emph{International Journal of Heat and Mass Transfer}, vol.~15, no.~10, pp.~1787--1806, 1972.
+
+\bibitem{ferziger2002}
+J.~H.~Ferziger and M.~Peri\'{c}, \emph{Computational Methods for Fluid Dynamics}, 3rd~ed., Berlin: Springer, 2002.
+
+\bibitem{roache1994}
+P.~J.~Roache, ``Perspective: A method for uniform reporting of grid refinement studies,'' \emph{Journal of Fluids Engineering}, vol.~116, no.~3, pp.~405--413, 1994.
+
+\bibitem{geuzaine2009}
+C.~Geuzaine and J.-F.~Remacle, ``Gmsh: A 3-D finite element mesh generator with built-in pre- and post-processing facilities,'' \emph{International Journal for Numerical Methods in Engineering}, vol.~79, no.~11, pp.~1309--1331, 2009.
+
+\bibitem{demsar2006}
+J.~Dem\v{s}ar, ``Statistical comparisons of classifiers over multiple data sets,'' \emph{Journal of Machine Learning Research}, vol.~7, pp.~1--30, 2006.
+
+\bibitem{friedman1937}
+M.~Friedman, ``The use of ranks to avoid the assumption of normality implicit in the analysis of variance,'' \emph{Journal of the American Statistical Association}, vol.~32, no.~200, pp.~675--701, 1937.
+
+\bibitem{wilcoxon1945}
+F.~Wilcoxon, ``Individual comparisons by ranking methods,'' \emph{Biometrics Bulletin}, vol.~1, no.~6, pp.~80--83, 1945.
+
+\bibitem{holm1979}
+S.~Holm, ``A simple sequentially rejective multiple test procedure,'' \emph{Scandinavian Journal of Statistics}, vol.~6, no.~2, pp.~65--70, 1979.
+
+\end{thebibliography}
+
+\end{document}

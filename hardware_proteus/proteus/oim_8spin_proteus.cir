@@ -1,0 +1,64 @@
+* 8-Spin 2N3904 LC OIM (Standard SPICE3 / Proteus ProSPICE Netlist, 6-bit)
+.INCLUDE oim_unit_cell.sub
+
+Vdd vdd 0 DC 5.0
+Rdiv1 vdd vbias 16k
+Rdiv2 vbias 0 10k
+Cdiv vbias 0 100n
+
+* 100 kHz Differential Local-Field Reference (0 deg & 180 deg, 1.75V peak around 5V)
+Vrefp vrefp 0 SIN(5.0 1.75 100k 0 0 90)
+Vrefn vrefn 0 SIN(5.0 1.75 100k 0 0 270)
+
+* 200 kHz SHIL Subharmonic Pump (0.55V peak, -43 deg offset -> 0/180 deg locking)
+Vshil vpump 0 SIN(0 0.55 200k 80u 0 -43)
+
+X0 vp0 vn0 vdd vbias vpump OIM_CELL_2N3904
+X1 vp1 vn1 vdd vbias vpump OIM_CELL_2N3904
+X2 vp2 vn2 vdd vbias vpump OIM_CELL_2N3904
+X3 vp3 vn3 vdd vbias vpump OIM_CELL_2N3904
+X4 vp4 vn4 vdd vbias vpump OIM_CELL_2N3904
+X5 vp5 vn5 vdd vbias vpump OIM_CELL_2N3904
+X6 vp6 vn6 vdd vbias vpump OIM_CELL_2N3904
+X7 vp7 vn7 vdd vbias vpump OIM_CELL_2N3904
+
+Rhp0 vp0 vrefn 4990.0
+Rhn0 vn0 vrefp 4990.0
+Rhp1 vp1 vrefn 4750.0
+Rhn1 vn1 vrefp 4750.0
+Rhp2 vp2 vrefn 13300.0
+Rhn2 vn2 vrefp 13300.0
+Rhp3 vp3 vrefp 4870.0
+Rhn3 vn3 vrefn 4870.0
+Rhp4 vp4 vrefn 5230.0
+Rhn4 vn4 vrefp 5230.0
+Rhp5 vp5 vrefn 6040.0
+Rhn5 vn5 vrefp 6040.0
+Rhp6 vp6 vrefp 8060.0
+Rhn6 vn6 vrefn 8060.0
+Rhp7 vp7 vrefp 4870.0
+Rhn7 vn7 vrefn 4870.0
+
+Rcp_0_1 vp0 vp1 29400.0
+Rcn_0_1 vn0 vn1 29400.0
+Rcp_0_4 vp0 vp4 29400.0
+Rcn_0_4 vn0 vn4 29400.0
+Rcp_1_2 vp1 vp2 29400.0
+Rcn_1_2 vn1 vn2 29400.0
+Rcp_1_5 vp1 vp5 29400.0
+Rcn_1_5 vn1 vn5 29400.0
+Rcp_2_3 vp2 vp3 29400.0
+Rcn_2_3 vn2 vn3 29400.0
+Rcp_2_6 vp2 vp6 29400.0
+Rcn_2_6 vn2 vn6 29400.0
+Rcp_3_7 vp3 vp7 29400.0
+Rcn_3_7 vn3 vn7 29400.0
+Rcp_4_5 vp4 vp5 29400.0
+Rcn_4_5 vn4 vn5 29400.0
+Rcp_5_6 vp5 vp6 29400.0
+Rcn_5_6 vn5 vn6 29400.0
+Rcp_6_7 vp6 vp7 29400.0
+Rcn_6_7 vn6 vn7 29400.0
+
+.TRAN 100n 500u 0 100n UIC
+.END

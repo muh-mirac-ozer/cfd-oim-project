@@ -1,0 +1,13 @@
+\begin{table}[htbp]
+\centering
+\caption{Continuous adjoint sensitivity verification against central finite differences ($\delta\alpha = 1.0$) on the $20\times 20$ pipe-bend domain.}
+\label{tab:fd_verification}
+\begin{tabular}{rrrrrrr}
+\toprule
+$Re$ & $n_{\text{cells}}$ & Sign Match & Pearson $r$ & $p$-value & Median Rel. Err. & Max Rel. Err. \\
+\midrule
+20 & 8 & 100.0\% & 0.999767 & $3.16\times 10^{-11}$ & 1.02\% & 4.34\% \\
+100 & 8 & 100.0\% & 0.999760 & $3.48\times 10^{-11}$ & 1.21\% & 4.98\% \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -1,0 +1,16 @@
+\begin{table}[htbp]
+\centering
+\caption{Brinkman-free 3D solid-wall (\texttt{noSlip}) laminar Navier--Stokes cross-verification ($Re=100$, $H=0.25\text{ m}$, $\nu=0.002\text{ m}^2/\text{s}$, $\rho=1\text{ kg/m}^3$) between OpenFOAM \texttt{simpleFoam} and SimScale. $^*$SimScale single-region incompressible solver rejects two disjoint solid bodies in one simulation.}
+\label{tab:3d_cross_validation}
+\scriptsize
+\begin{tabular}{lrrrrrrrr}
+\toprule
+Design & OF Cells & OF $\Delta p$ (Pa) & OF $J_{\mathrm{3D}}$ (W) & OF $|U|_{\max}$ & SS Cells & SS $\Delta p$ (Pa) & SS $P_{\mathrm{pump}}$ (W) & $\Delta p$ Diff. \\
+\midrule
+\texttt{pipe\_bend\_Re100\_RAMP\_SIMP} & 68,868 & 5.5918 & 0.2304 & 3.675 & 408,815 & 6.5825 & 0.3291 & +17.7\% \\
+\texttt{pipe\_bend\_Re100\_SDM\_QOIM\_Prox\_4bit} & 76,152 & 1.4537 & 0.0563 & 1.684 & 399,707 & 2.0591 & 0.1030 & +41.6\% \\
+\texttt{double\_pipe\_Re100\_RAMP\_SIMP} & 56,316 & 4.1574 & 0.3350 & 2.528 & --- & N/A$^*$ & N/A$^*$ & --- \\
+\texttt{double\_pipe\_Re100\_SDM\_QOIM\_Prox\_6bit} & 55,212 & 4.4128 & 0.3553 & 2.861 & --- & N/A$^*$ & N/A$^*$ & --- \\
+\bottomrule
+\end{tabular}
+\end{table}

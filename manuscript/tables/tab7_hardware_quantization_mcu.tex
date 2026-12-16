@@ -1,0 +1,37 @@
+\begin{table}[htbp]
+\centering
+\caption{Quantization spectral-bound theorem verification (top) and physical 100 kHz 2N3904 LC oscillator SPICE vs.\ 8-bit embedded RISC microcontroller (16 MHz, 32 KB Flash, 2 KB SRAM) energy/latency measurements (bottom).}
+\label{tab:hardware_quantization_mcu}
+\scriptsize
+\begin{tabular}{lrrrrrr}
+\toprule
+Patch & Bits $b$ & $\hat{J}_{\mathrm{edge}}$ & $B_{\mathrm{worst}}$ & $\Delta E_{\mathrm{vol}}$ & GS Preserved (U/V) & Low-256 Inv. \\
+\midrule
+\texttt{patch\_8spin} ($N=8$) & 3 & 0.00000 & 0.9674 & 0.9749 & 1/1 & 10.35\% \\
+\texttt{patch\_8spin} ($N=8$) & 4 & 0.07351 & 0.1859 & 0.9749 & 1/1 & 3.40\% \\
+\texttt{patch\_8spin} ($N=8$) & 6 & 0.08299 & 0.1025 & 0.9749 & 1/1 & 0.81\% \\
+\texttt{patch\_16spin} ($N=16$) & 3 & 0.14841 & 2.5560 & 0.4072 & 0/1 & 34.54\% \\
+\texttt{patch\_16spin} ($N=16$) & 4 & 0.06361 & 0.5422 & 0.4072 & 1/1 & 26.67\% \\
+\texttt{patch\_16spin} ($N=16$) & 6 & 0.07181 & 0.1457 & 0.4072 & 1/1 & 7.53\% \\
+\texttt{patch\_16spin\_prox} ($N=16$) & 3 & 0.00000 & 2.7343 & 1.4377 & 0/1 & 96.00\% \\
+\texttt{patch\_16spin\_prox} ($N=16$) & 4 & 0.09124 & 0.6403 & 1.4377 & 1/1 & 16.94\% \\
+\texttt{patch\_16spin\_prox} ($N=16$) & 6 & 0.08241 & 0.2651 & 1.4377 & 1/1 & 5.52\% \\
+\midrule
+Platform & Patch & Runs & Median Time & GS Acc. & Energy ($\mu$J) & \\
+\midrule
+LTspice 2N3904 LC OIM (4-bit, $\sigma=0\%$) & \texttt{patch\_8spin} & 1 & 182.0 $\mu$s & 100.0\% & 9.20 \\
+LTspice 2N3904 LC OIM (4-bit, $\sigma=1\%$) & \texttt{patch\_8spin} & 30 & 182.0 $\mu$s & 100.0\% & 9.17 \\
+LTspice 2N3904 LC OIM (4-bit, $\sigma=5\%$) & \texttt{patch\_8spin} & 30 & 234.5 $\mu$s & 40.0\% & 11.99 \\
+LTspice 2N3904 LC OIM (6-bit, $\sigma=0\%$) & \texttt{patch\_8spin} & 1 & 192.0 $\mu$s & 100.0\% & 9.72 \\
+LTspice 2N3904 LC OIM (6-bit, $\sigma=1\%$) & \texttt{patch\_8spin} & 30 & 185.5 $\mu$s & 90.0\% & 9.45 \\
+LTspice 2N3904 LC OIM (6-bit, $\sigma=5\%$) & \texttt{patch\_8spin} & 30 & 233.5 $\mu$s & 33.3\% & 12.05 \\
+8-bit Embedded MCU (\texttt{OIM\_RUN}, \texttt{4bit}) & \texttt{patch\_8spin} & 30 & 142.688 ms & 100.0\% & 10701.60 \\
+8-bit Embedded MCU (\texttt{OIM\_RUN}, \texttt{6bit}) & \texttt{patch\_8spin} & 30 & 142.686 ms & 100.0\% & 10701.45 \\
+8-bit Embedded MCU (\texttt{OIM\_RUN}, \texttt{4bit}) & \texttt{patch\_16spin\_prox} & 30 & 278.792 ms & 100.0\% & 20909.40 \\
+8-bit Embedded MCU (\texttt{OIM\_RUN}, \texttt{6bit}) & \texttt{patch\_16spin\_prox} & 30 & 278.774 ms & 80.0\% & 20908.05 \\
+8-bit Embedded MCU (\texttt{DIGITAL\_REF}, \texttt{bruteforce\_256}) & \texttt{patch\_8spin} & 1 & 4.304 ms & 100.0\% & 322.80 \\
+8-bit Embedded MCU (\texttt{DIGITAL\_REF}, \texttt{greedy\_swap}) & \texttt{patch\_16spin\_prox} & 30 & 53.114 ms & 100.0\% & 3983.55 \\
+8-bit Embedded MCU (\texttt{DIGITAL\_REF}, \texttt{bruteforce\_65536}) & \texttt{patch\_16spin\_prox} & 1 & 2677.776 ms & 100.0\% & 200833.20 \\
+\bottomrule
+\end{tabular}
+\end{table}

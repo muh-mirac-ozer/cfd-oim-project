@@ -1,0 +1,60 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.ipynb_checkpoints/
+
+# C / C++ builds
+*.o
+*.obj
+*.so
+*.dylib
+*.a
+*.out
+solver_c/bin/
+build/
+
+# OpenFOAM heavy numerical outputs, meshes, and logs
+cfd_openfoam/**/postProcessing/
+cfd_openfoam/**/[1-9]*/
+cfd_openfoam/**/0.[0-9]*/
+cfd_openfoam/**/processor*/
+cfd_openfoam/**/constant/polyMesh/
+cfd_openfoam/**/dynamicCode/
+cfd_openfoam/**/Make/darwin*
+cfd_openfoam/**/log.*
+cfd_openfoam/**/cell_summary.csv
+cfd_openfoam/**/metrics.txt
+cfd_openfoam/work_*/
+*.vtk
+*.vtu
+*.vtp
+*.foam
+*.OpenFOAM
+
+# Heavy artifacts / OS / Editor temporary files
+.DS_Store
+._*
+*.swp
+*.swo
+*.tmp
+*.log
+*.mat
+*.pdsbak
+*.raw
+*.fft
+*.op.raw
+*.aux
+*.bbl
+*.blg
+*.toc
+manuscript/*.pdf
+results/cad_3d/*.vtp
+results/cad_3d/*.obj
+hardware_proteus/**/*.db
+hardware_proteus/**/*.DBK
+hardware_proteus/**/Last Loaded*

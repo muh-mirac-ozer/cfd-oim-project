@@ -1,0 +1,39 @@
+\begin{table}[htbp]
+\centering
+\caption{2D Brinkman-OpenFOAM mesh independence study across $1\times$, $2\times$, and $3\times$ spatial refinement for median converged topologies.}
+\label{tab:mesh_independence}
+\small
+\begin{tabular}{llrrrrr}
+\toprule
+Case & Method & Mesh ($N_x\times N_y$) & $J_{\mathrm{bin}}$ & $\Delta p$ & $\Delta J$ vs.\ $3\times$ & Rank Preserved \\
+\midrule
+Double Pipe ($Re=100$) & \texttt{RAMP-SIMP} & 1x (60$\times$40) & 0.060875 & 1.7701 & -18.26\% & Yes \\
+Double Pipe ($Re=100$) & \texttt{RAMP-SIMP} & 2x (120$\times$80) & 0.070439 & 2.0848 & -5.42\% & Yes \\
+Double Pipe ($Re=100$) & \texttt{RAMP-SIMP} & 3x (180$\times$120) & 0.074474 & 2.2204 & --- & Yes \\
+Double Pipe ($Re=100$) & \texttt{SDM-QOIM-Prox-4bit} & 1x (60$\times$40) & 0.096193 & 4.1033 & +9.18\% & Yes \\
+Double Pipe ($Re=100$) & \texttt{SDM-QOIM-Prox-4bit} & 2x (120$\times$80) & 0.091048 & 4.1437 & +3.34\% & Yes \\
+Double Pipe ($Re=100$) & \texttt{SDM-QOIM-Prox-4bit} & 3x (180$\times$120) & 0.088106 & 4.1418 & --- & Yes \\
+Double Pipe ($Re=100$) & \texttt{SDM-QOIM-Prox-6bit} & 1x (60$\times$40) & 0.087720 & 2.4224 & -3.43\% & Yes \\
+Double Pipe ($Re=100$) & \texttt{SDM-QOIM-Prox-6bit} & 2x (120$\times$80) & 0.089644 & 2.5618 & -1.31\% & Yes \\
+Double Pipe ($Re=100$) & \texttt{SDM-QOIM-Prox-6bit} & 3x (180$\times$120) & 0.090834 & 2.6369 & --- & Yes \\
+Pipe Bend ($Re=20$) & \texttt{RAMP-SIMP} & 1x (40$\times$40) & 0.050455 & 3.3413 & -16.81\% & Yes \\
+Pipe Bend ($Re=20$) & \texttt{RAMP-SIMP} & 2x (80$\times$80) & 0.057752 & 3.8643 & -4.78\% & Yes \\
+Pipe Bend ($Re=20$) & \texttt{RAMP-SIMP} & 3x (120$\times$120) & 0.060652 & 4.0662 & --- & Yes \\
+Pipe Bend ($Re=20$) & \texttt{SDM-QOIM-Prox-4bit} & 1x (40$\times$40) & 0.031020 & 1.6967 & -21.17\% & Yes \\
+Pipe Bend ($Re=20$) & \texttt{SDM-QOIM-Prox-4bit} & 2x (80$\times$80) & 0.036877 & 2.0284 & -6.28\% & Yes \\
+Pipe Bend ($Re=20$) & \texttt{SDM-QOIM-Prox-4bit} & 3x (120$\times$120) & 0.039350 & 2.1688 & --- & Yes \\
+Pipe Bend ($Re=20$) & \texttt{SDM-QOIM-Prox-6bit} & 1x (40$\times$40) & 0.031017 & 1.6994 & -19.25\% & Yes \\
+Pipe Bend ($Re=20$) & \texttt{SDM-QOIM-Prox-6bit} & 2x (80$\times$80) & 0.036338 & 2.0040 & -5.39\% & Yes \\
+Pipe Bend ($Re=20$) & \texttt{SDM-QOIM-Prox-6bit} & 3x (120$\times$120) & 0.038410 & 2.1244 & --- & Yes \\
+Pipe Bend ($Re=100$) & \texttt{RAMP-SIMP} & 1x (40$\times$40) & 0.089334 & 4.8412 & -3.64\% & Yes \\
+Pipe Bend ($Re=100$) & \texttt{RAMP-SIMP} & 2x (80$\times$80) & 0.091085 & 5.0138 & -1.75\% & Yes \\
+Pipe Bend ($Re=100$) & \texttt{RAMP-SIMP} & 3x (120$\times$120) & 0.092712 & 5.1100 & --- & Yes \\
+Pipe Bend ($Re=100$) & \texttt{SDM-QOIM-Prox-4bit} & 1x (40$\times$40) & 0.017452 & 1.0208 & +26.35\% & Yes \\
+Pipe Bend ($Re=100$) & \texttt{SDM-QOIM-Prox-4bit} & 2x (80$\times$80) & 0.014975 & 0.9434 & +8.41\% & Yes \\
+Pipe Bend ($Re=100$) & \texttt{SDM-QOIM-Prox-4bit} & 3x (120$\times$120) & 0.013813 & 0.9051 & --- & Yes \\
+Pipe Bend ($Re=100$) & \texttt{SDM-QOIM-Prox-6bit} & 1x (40$\times$40) & 0.017858 & 1.0270 & +26.11\% & Yes \\
+Pipe Bend ($Re=100$) & \texttt{SDM-QOIM-Prox-6bit} & 2x (80$\times$80) & 0.015349 & 0.9460 & +8.38\% & Yes \\
+Pipe Bend ($Re=100$) & \texttt{SDM-QOIM-Prox-6bit} & 3x (120$\times$120) & 0.014161 & 0.9063 & --- & Yes \\
+\bottomrule
+\end{tabular}
+\end{table}

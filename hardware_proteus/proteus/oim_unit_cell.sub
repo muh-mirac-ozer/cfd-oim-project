@@ -1,0 +1,20 @@
+* 1-Spin 2N3904 Differential LC Oscillator Unit Cell (f0 = 100 kHz)
+* Standard SPICE3/ProSPICE syntax for Proteus 8 ISIS MODEL / SUBCKT attachment
+.SUBCKT OIM_CELL_2N3904 vp vn vdd vbias vpump
+L1a vdd vp_int 0.5m
+Rser1 vp_int vp 2.5
+L1b vdd vn_int 0.5m
+Rser2 vn_int vn 2.5
+* C_tank = 2.518 nF (E24 physical realization: 2.2 nF // 330 pF = 2.53 nF)
+Ctank vp vn 2.518n
+Rtank vp vn 4.7k
+Q1 vp b1 vt 0 2N3904_OIM
+Q2 vn b2 vt 0 2N3904_OIM
+Cb1 vn b1 10n
+Cb2 vp b2 10n
+Rb1 vbias b1 22k
+Rb2 vbias b2 22k
+Rtail vt 0 2.7k
+Cshil vpump vt 2.2n
+.MODEL 2N3904_OIM NPN(IS=1E-14 VAF=100 BF=300 IKF=0.4 XTB=1.5 BR=4 CJC=4E-12 CJE=8E-12 RB=20 RC=0.1 RE=0.1 TF=0.35E-9 TR=50E-9)
+.ENDS OIM_CELL_2N3904

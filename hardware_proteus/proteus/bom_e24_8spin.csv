@@ -1,0 +1,28 @@
+ref_des,category,qty,ideal_value,e24_std,e96_std,err_e24_pct,notes
+"U_OSC[0..7] (Q1,Q2)",NPN BJT,16,2N3904,2N3904,2N3904,0.0,Cross-coupled differential pair per spin
+"L[0..7]a,b",Inductor,16,0.5 mH (ESR 2.5 Ohm),470 uH or 500 uH,500 uH,0.0,2x per spin (L_diff = 1.0 mH)
+C[0..7],Tank Capacitor,8,2.518 nF,2.2 nF // 330 pF,2.2 nF // 330 pF,0.48,100 kHz resonance with L_diff=1.0 mH
+"Cb[0..7]a,b",AC Coupling Cap,16,10 nF,10 nF,10 nF,0.0,Cross-coupled base AC coupling
+Cshil[0..7],SHIL Pump Cap,8,2.2 nF,2.2 nF,2.2 nF,0.0,200 kHz SHIL tail injection
+Rtank[0..7],Tank Damping,8,4.7 kOhm,4.7 kOhm,4.75 kOhm,0.0,Loaded tank Q ~ 7.5
+"Rb[0..7]a,b",Base Bias R,16,22 kOhm,22 kOhm,22.1 kOhm,0.0,Bias ~1.9V from divider
+Rtail[0..7],Tail Current R,8,2.7 kOhm,2.7 kOhm,2.74 kOhm,0.0,Sets ~0.44 mA tail current
+"Rdiv1, Rdiv2, Cdiv",Bias Divider,3,"16k, 10k, 100nF","16k, 10k, 100nF","16.2k, 10k, 100nF",0.0,Shared 1.92V base bias from 5V Vdd
+"Rhp0, Rhn0",Local Field h_i (6-bit),2,5024.14 Ohm,5100 Ohm,4990.0 Ohm,1.51,"h_6bit=-0.48134 (h_4bit=-0.51454), conn=vrefn/vrefp (-)"
+"Rhp1, Rhn1",Local Field h_i (6-bit),2,4700.00 Ohm,4700 Ohm,4750.0 Ohm,0.0,"h_6bit=-0.51454 (h_4bit=-0.51454), conn=vrefn/vrefp (-)"
+"Rhp2, Rhn2",Local Field h_i (6-bit),2,13245.45 Ohm,13000 Ohm,13300.0 Ohm,1.85,"h_6bit=-0.18258 (h_4bit=-0.22052), conn=vrefn/vrefp (-)"
+"Rhp3, Rhn3",Local Field h_i (6-bit),2,4856.67 Ohm,4700 Ohm,4870.0 Ohm,3.23,"h_6bit=+0.49794 (h_4bit=+0.51454), conn=vrefp/vrefn (+)"
+"Rhp4, Rhn4",Local Field h_i (6-bit),2,5203.57 Ohm,5100 Ohm,5230.0 Ohm,1.99,"h_6bit=-0.46475 (h_4bit=-0.44103), conn=vrefn/vrefp (-)"
+"Rhp5, Rhn5",Local Field h_i (6-bit),2,6070.83 Ohm,6200 Ohm,6040.0 Ohm,2.13,"h_6bit=-0.39835 (h_4bit=-0.36753), conn=vrefn/vrefp (-)"
+"Rhp6, Rhn6",Local Field h_i (6-bit),2,8094.44 Ohm,8200 Ohm,8060.0 Ohm,1.3,"h_6bit=+0.29877 (h_4bit=+0.29402), conn=vrefp/vrefn (+)"
+"Rhp7, Rhn7",Local Field h_i (6-bit),2,4856.67 Ohm,4700 Ohm,4870.0 Ohm,3.23,"h_6bit=+0.49794 (h_4bit=+0.51454), conn=vrefp/vrefn (+)"
+"Rcp_0_1, Rcn_0_1",4-Neighbor J_ij (6-bit),2,29140.00 Ohm,30000 Ohm,29400.0 Ohm,2.95,"J_6bit=0.08299 (J_4bit=0.07351), ferromagnetic"
+"Rcp_0_4, Rcn_0_4",4-Neighbor J_ij (6-bit),2,29140.00 Ohm,30000 Ohm,29400.0 Ohm,2.95,"J_6bit=0.08299 (J_4bit=0.07351), ferromagnetic"
+"Rcp_1_2, Rcn_1_2",4-Neighbor J_ij (6-bit),2,29140.00 Ohm,30000 Ohm,29400.0 Ohm,2.95,"J_6bit=0.08299 (J_4bit=0.07351), ferromagnetic"
+"Rcp_1_5, Rcn_1_5",4-Neighbor J_ij (6-bit),2,29140.00 Ohm,30000 Ohm,29400.0 Ohm,2.95,"J_6bit=0.08299 (J_4bit=0.07351), ferromagnetic"
+"Rcp_2_3, Rcn_2_3",4-Neighbor J_ij (6-bit),2,29140.00 Ohm,30000 Ohm,29400.0 Ohm,2.95,"J_6bit=0.08299 (J_4bit=0.07351), ferromagnetic"
+"Rcp_2_6, Rcn_2_6",4-Neighbor J_ij (6-bit),2,29140.00 Ohm,30000 Ohm,29400.0 Ohm,2.95,"J_6bit=0.08299 (J_4bit=0.07351), ferromagnetic"
+"Rcp_3_7, Rcn_3_7",4-Neighbor J_ij (6-bit),2,29140.00 Ohm,30000 Ohm,29400.0 Ohm,2.95,"J_6bit=0.08299 (J_4bit=0.07351), ferromagnetic"
+"Rcp_4_5, Rcn_4_5",4-Neighbor J_ij (6-bit),2,29140.00 Ohm,30000 Ohm,29400.0 Ohm,2.95,"J_6bit=0.08299 (J_4bit=0.07351), ferromagnetic"
+"Rcp_5_6, Rcn_5_6",4-Neighbor J_ij (6-bit),2,29140.00 Ohm,30000 Ohm,29400.0 Ohm,2.95,"J_6bit=0.08299 (J_4bit=0.07351), ferromagnetic"
+"Rcp_6_7, Rcn_6_7",4-Neighbor J_ij (6-bit),2,29140.00 Ohm,30000 Ohm,29400.0 Ohm,2.95,"J_6bit=0.08299 (J_4bit=0.07351), ferromagnetic"

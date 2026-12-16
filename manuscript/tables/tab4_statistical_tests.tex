@@ -1,0 +1,37 @@
+\begin{table}[htbp]
+\centering
+\caption{Paired Wilcoxon signed-rank tests with Holm--Bonferroni family-wise error correction across subproblem optimality gaps and closed-loop OpenFOAM proximal ablation runs.}
+\label{tab:statistical_tests}
+\small
+\begin{tabular}{llrrrr}
+\toprule
+Comparison Scope & Pair (A vs.\ B) & $n$ & Med.\ $(A-B)$ & $p_{\mathrm{Holm}}$ & Sig.\ ($\alpha=0.05$) \\
+\midrule
+Subproblem Gap & \texttt{SDM-QOIM-6bit} vs.\ \texttt{SA-Dense} & 360 & -91.686\% & $7.52\times 10^{-60}$ & Yes \\
+Subproblem Gap & \texttt{SDM-QOIM-6bit} vs.\ \texttt{SA-Sparse} & 360 & +2.015\% & $3.21\times 10^{-37}$ & Yes \\
+Subproblem Gap & \texttt{SDM-QOIM-6bit} vs.\ \texttt{SDM-QOIM-FP64} & 360 & -0.005\% & 0.5590 & No \\
+Subproblem Gap & \texttt{SDM-QOIM-4bit} vs.\ \texttt{SDM-QOIM-FP64} & 360 & -0.502\% & 0.0002 & Yes \\
+Subproblem Gap & \texttt{SDM-QOIM-8bit} vs.\ \texttt{SDM-QOIM-FP64} & 360 & +0.000\% & 0.9728 & No \\
+Subproblem Gap & \texttt{SDM-QOIM-3bit} vs.\ \texttt{SDM-QOIM-FP64} & 360 & +21.075\% & $3.29\times 10^{-52}$ & Yes \\
+Subproblem Gap & \texttt{SDM-QOIM-4bit} vs.\ \texttt{SA-Sparse} & 360 & +1.213\% & $1.08\times 10^{-35}$ & Yes \\
+Subproblem Gap & \texttt{SDM-QOIM-8bit} vs.\ \texttt{SA-Sparse} & 360 & +2.335\% & $7.42\times 10^{-37}$ & Yes \\
+\midrule
+Closed-Loop (ALL) & \texttt{SDM-QOIM-Prox-4bit} vs.\ \texttt{SDM-QOIM-4bit} & 40 & -0.00719 & 0.0001 & Yes \\
+Closed-Loop (ALL) & \texttt{SDM-QOIM-Prox-6bit} vs.\ \texttt{SDM-QOIM-6bit} & 40 & -0.00749 & 0.0008 & Yes \\
+Closed-Loop (ALL) & \texttt{SDM-QOIM-Prox-8bit} vs.\ \texttt{SDM-QOIM-8bit} & 40 & -0.00495 & 0.1247 & No \\
+Closed-Loop (ALL) & \texttt{SDM-QOIM-Prox-FP64} vs.\ \texttt{SDM-QOIM-FP64} & 40 & -0.00682 & 0.0093 & Yes \\
+Closed-Loop (pipe\_bend\_2d\_ALL) & \texttt{SDM-QOIM-Prox-4bit} vs.\ \texttt{SDM-QOIM-4bit} & 20 & -0.00492 & $7.63\times 10^{-6}$ & Yes \\
+Closed-Loop (pipe\_bend\_2d\_ALL) & \texttt{SDM-QOIM-Prox-6bit} vs.\ \texttt{SDM-QOIM-6bit} & 20 & -0.00457 & $7.63\times 10^{-6}$ & Yes \\
+Closed-Loop (pipe\_bend\_2d\_ALL) & \texttt{SDM-QOIM-Prox-8bit} vs.\ \texttt{SDM-QOIM-8bit} & 20 & -0.00416 & $7.63\times 10^{-6}$ & Yes \\
+Closed-Loop (pipe\_bend\_2d\_ALL) & \texttt{SDM-QOIM-Prox-FP64} vs.\ \texttt{SDM-QOIM-FP64} & 20 & -0.00572 & $7.63\times 10^{-6}$ & Yes \\
+Closed-Loop (double\_pipe\_2d\_ALL) & \texttt{SDM-QOIM-Prox-4bit} vs.\ \texttt{SDM-QOIM-4bit} & 20 & -0.09475 & 0.2276 & No \\
+Closed-Loop (double\_pipe\_2d\_ALL) & \texttt{SDM-QOIM-Prox-6bit} vs.\ \texttt{SDM-QOIM-6bit} & 20 & -0.04036 & 0.1938 & No \\
+Closed-Loop (double\_pipe\_2d\_ALL) & \texttt{SDM-QOIM-Prox-8bit} vs.\ \texttt{SDM-QOIM-8bit} & 20 & -0.01922 & 0.8609 & No \\
+Closed-Loop (double\_pipe\_2d\_ALL) & \texttt{SDM-QOIM-Prox-FP64} vs.\ \texttt{SDM-QOIM-FP64} & 20 & -0.05418 & 0.8609 & No \\
+Closed-Loop (double\_pipe\_2d\_Re100) & \texttt{SDM-QOIM-Prox-4bit} vs.\ \texttt{SDM-QOIM-4bit} & 10 & -0.05668 & 0.1680 & No \\
+Closed-Loop (double\_pipe\_2d\_Re100) & \texttt{SDM-QOIM-Prox-6bit} vs.\ \texttt{SDM-QOIM-6bit} & 10 & -0.04036 & 0.0586 & No \\
+Closed-Loop (double\_pipe\_2d\_Re100) & \texttt{SDM-QOIM-Prox-8bit} vs.\ \texttt{SDM-QOIM-8bit} & 10 & -0.00227 & 0.8457 & No \\
+Closed-Loop (double\_pipe\_2d\_Re100) & \texttt{SDM-QOIM-Prox-FP64} vs.\ \texttt{SDM-QOIM-FP64} & 10 & -0.09306 & 0.0234 & Yes \\
+\bottomrule
+\end{tabular}
+\end{table}

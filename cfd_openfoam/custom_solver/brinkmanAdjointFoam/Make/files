@@ -1,0 +1,5 @@
+powerLossAdjointOutletPressure/powerLossAdjointOutletPressureFvPatchScalarField.C
+powerLossAdjointOutletVelocity/powerLossAdjointOutletVelocityFvPatchVectorField.C
+brinkmanAdjointFoam.C
+
+EXE = $(FOAM_USER_APPBIN)/brinkmanAdjointFoam

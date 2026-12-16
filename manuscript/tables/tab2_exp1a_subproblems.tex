@@ -1,0 +1,19 @@
+\begin{table}[htbp]
+\centering
+\caption{Subproblem optimality gap vs.\ exact HiGHS MILP, volume feasibility ($|V - V^*| \le 1$), and solver latency across 12 real OpenFOAM adjoint sensitivity fields ($30$ seeds per stochastic solver). Values are reported as median (IQR).}
+\label{tab:exp1a_subproblems}
+\begin{tabular}{lrrrrr}
+\toprule
+Method & Runs & Gap vs.\ MILP & $|V - V^*|$ (cells) & Vol.\ Feas. & Runtime (ms) \\
+\midrule
+\texttt{HiGHS-MILP} & 12 & 0.00\% (0.00\%) & 0.0 (0.0) & 100.00\% & 274.45 (972.82) \\
+\texttt{SA-Dense} & 360 & 92.66\% (77.62\%) & 0.0 (0.0) & 98.06\% & 174.58 (118.16) \\
+\texttt{SA-Sparse} & 360 & 0.00\% (1.00\%) & 3.0 (10.0) & 33.61\% & 69.40 (24.28) \\
+\texttt{SDM-QOIM-3bit} & 360 & 20.88\% (51.68\%) & 1.0 (2.0) & 60.28\% & 236.88 (111.06) \\
+\texttt{SDM-QOIM-4bit} & 360 & 1.48\% (1.14\%) & 1.0 (1.0) & 85.00\% & 226.87 (109.57) \\
+\texttt{SDM-QOIM-6bit} & 360 & 2.05\% (1.98\%) & 1.0 (1.0) & 84.72\% & 216.17 (140.08) \\
+\texttt{SDM-QOIM-8bit} & 360 & 2.27\% (2.16\%) & 1.0 (1.0) & 86.94\% & 223.20 (139.62) \\
+\texttt{SDM-QOIM-FP64} & 360 & 2.34\% (2.13\%) & 1.0 (1.0) & 83.06\% & 222.16 (136.43) \\
+\bottomrule
+\end{tabular}
+\end{table}

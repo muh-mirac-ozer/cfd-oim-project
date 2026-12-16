@@ -1,0 +1,124 @@
+{
+  "patch_8spin": {
+    "source_field": "pipe_bend_2d_Re20_late_c",
+    "origin_ix_iy": [
+      4,
+      7
+    ],
+    "grid_shape": [
+      2,
+      4
+    ],
+    "n_spins": 8,
+    "v_target": 3,
+    "w_perim": 0.15,
+    "mu_opt": 1.0,
+    "milp_F_opt": -5.155424033428929,
+    "bruteforce_F": -5.155424033428929,
+    "bruteforce_vol": 3,
+    "ising_E_opt": -3.6588344626798937,
+    "x_opt_milp": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      1
+    ],
+    "x_opt_bruteforce": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      1
+    ],
+    "s_opt": [
+      -1,
+      -1,
+      -1,
+      1,
+      -1,
+      -1,
+      1,
+      1
+    ]
+  },
+  "patch_16spin": {
+    "source_field": "double_pipe_2d_Re20_late_c",
+    "origin_ix_iy": [
+      19,
+      12
+    ],
+    "grid_shape": [
+      4,
+      4
+    ],
+    "n_spins": 16,
+    "v_target": 6,
+    "w_perim": 0.15,
+    "mu_opt": 0.1926982066265886,
+    "milp_F_opt": -3.8259952410347875,
+    "bruteforce_F": -3.8259952410347875,
+    "bruteforce_vol": 6,
+    "ising_E_opt": -3.5806694020023278,
+    "x_opt_milp": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      1,
+      1
+    ],
+    "x_opt_bruteforce": [
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      0,
+      1,
+      0,
+      0,
+      1,
+      1,
+      0,
+      0,
+      1,
+      1
+    ],
+    "s_opt": [
+      -1,
+      -1,
+      -1,
+      1,
+      -1,
+      -1,
+      -1,
+      1,
+      -1,
+      -1,
+      1,
+      1,
+      -1,
+      -1,
+      1,
+      1
+    ]
+  }
+}

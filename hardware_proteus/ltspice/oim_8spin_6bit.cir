@@ -1,0 +1,171 @@
+* 8-Spin 2N3904 Differential LC OIM (6-bit, nominal, sigma=0.0%, seed=42)
+Vdd vdd 0 DC 5.0
+Rdiv1 vdd vbias 16000.00
+Rdiv2 vbias 0 10000.00
+Cdiv vbias 0 1.0000e-07
+
+* 100 kHz Differential Local-Field Reference (0 deg and 180 deg, centered at 5.0V)
+Vrefp vrefp 0 SIN(5.0 1.75 100k 0 0 90)
+Vrefn vrefn 0 SIN(5.0 1.75 100k 0 0 270)
+
+* 2f0 = 200 kHz SHIL Subharmonic Pump (0/180 deg aligned, ramped 80us..300us)
+Bshil vpump 0 V = 0.55 * min(1.0, max(0.0, (time-80u)/220u)) * sin(2*pi*200k*time - 0.75)
+
+* --- Oscillator Spin 0 (h_q=-0.481344) ---
+L0a vdd vp0 5.000000e-04 Rser=2.5
+L0b vdd vn0 5.000000e-04 Rser=2.5
+C0 vp0 vn0 2.518000e-09
+Rtank0 vp0 vn0 4700.00
+Q0a vp0 b0a vt0 0 2N3904
+Q0b vn0 b0b vt0 0 2N3904
+Cb0a vn0 b0a 1.0000e-08
+Cb0b vp0 b0b 1.0000e-08
+Rb0a vbias b0a 22000.00
+Rb0b vbias b0b 22000.00
+Rtail0 vt0 0 2700.00
+Cshil0 vpump vt0 2.2000e-09
+Ikick0 vp0 vn0 PULSE(0 -1.387e-05 0 10n 10n 300n 1)
+Rhp0 vp0 vrefn 5024.14
+Rhn0 vn0 vrefp 5024.14
+* --- Oscillator Spin 1 (h_q=-0.514540) ---
+L1a vdd vp1 5.000000e-04 Rser=2.5
+L1b vdd vn1 5.000000e-04 Rser=2.5
+C1 vp1 vn1 2.518000e-09
+Rtank1 vp1 vn1 4700.00
+Q1a vp1 b1a vt1 0 2N3904
+Q1b vn1 b1b vt1 0 2N3904
+Cb1a vn1 b1a 1.0000e-08
+Cb1b vp1 b1b 1.0000e-08
+Rb1a vbias b1a 22000.00
+Rb1b vbias b1b 22000.00
+Rtail1 vt1 0 2700.00
+Cshil1 vpump vt1 2.2000e-09
+Ikick1 vp1 vn1 PULSE(0 -1.073e-05 0 10n 10n 300n 1)
+Rhp1 vp1 vrefn 4700.00
+Rhn1 vn1 vrefp 4700.00
+* --- Oscillator Spin 2 (h_q=-0.182579) ---
+L2a vdd vp2 5.000000e-04 Rser=2.5
+L2b vdd vn2 5.000000e-04 Rser=2.5
+C2 vp2 vn2 2.518000e-09
+Rtank2 vp2 vn2 4700.00
+Q2a vp2 b2a vt2 0 2N3904
+Q2b vn2 b2b vt2 0 2N3904
+Cb2a vn2 b2a 1.0000e-08
+Cb2b vp2 b2b 1.0000e-08
+Rb2a vbias b2a 22000.00
+Rb2b vbias b2b 22000.00
+Rtail2 vt2 0 2700.00
+Cshil2 vpump vt2 2.2000e-09
+Ikick2 vp2 vn2 PULSE(0 -8.144e-06 0 10n 10n 300n 1)
+Rhp2 vp2 vrefn 13245.45
+Rhn2 vn2 vrefp 13245.45
+* --- Oscillator Spin 3 (h_q=0.497942) ---
+L3a vdd vp3 5.000000e-04 Rser=2.5
+L3b vdd vn3 5.000000e-04 Rser=2.5
+C3 vp3 vn3 2.518000e-09
+Rtank3 vp3 vn3 4700.00
+Q3a vp3 b3a vt3 0 2N3904
+Q3b vn3 b3b vt3 0 2N3904
+Cb3a vn3 b3a 1.0000e-08
+Cb3b vp3 b3b 1.0000e-08
+Rb3a vbias b3a 22000.00
+Rb3b vbias b3b 22000.00
+Rtail3 vt3 0 2700.00
+Cshil3 vpump vt3 2.2000e-09
+Ikick3 vp3 vn3 PULSE(0 1.161e-05 0 10n 10n 300n 1)
+Rhp3 vp3 vrefp 4856.67
+Rhn3 vn3 vrefn 4856.67
+* --- Oscillator Spin 4 (h_q=-0.464746) ---
+L4a vdd vp4 5.000000e-04 Rser=2.5
+L4b vdd vn4 5.000000e-04 Rser=2.5
+C4 vp4 vn4 2.518000e-09
+Rtank4 vp4 vn4 4700.00
+Q4a vp4 b4a vt4 0 2N3904
+Q4b vn4 b4b vt4 0 2N3904
+Cb4a vn4 b4a 1.0000e-08
+Cb4b vp4 b4b 1.0000e-08
+Rb4a vbias b4a 22000.00
+Rb4b vbias b4b 22000.00
+Rtail4 vt4 0 2700.00
+Cshil4 vpump vt4 2.2000e-09
+Ikick4 vp4 vn4 PULSE(0 -1.279e-05 0 10n 10n 300n 1)
+Rhp4 vp4 vrefn 5203.57
+Rhn4 vn4 vrefp 5203.57
+* --- Oscillator Spin 5 (h_q=-0.398354) ---
+L5a vdd vp5 5.000000e-04 Rser=2.5
+L5b vdd vn5 5.000000e-04 Rser=2.5
+C5 vp5 vn5 2.518000e-09
+Rtank5 vp5 vn5 4700.00
+Q5a vp5 b5a vt5 0 2N3904
+Q5b vn5 b5b vt5 0 2N3904
+Cb5a vn5 b5a 1.0000e-08
+Cb5b vp5 b5b 1.0000e-08
+Rb5a vbias b5a 22000.00
+Rb5b vbias b5b 22000.00
+Rtail5 vt5 0 2700.00
+Cshil5 vpump vt5 2.2000e-09
+Ikick5 vp5 vn5 PULSE(0 -1.285e-05 0 10n 10n 300n 1)
+Rhp5 vp5 vrefn 6070.83
+Rhn5 vn5 vrefp 6070.83
+* --- Oscillator Spin 6 (h_q=0.298765) ---
+L6a vdd vp6 5.000000e-04 Rser=2.5
+L6b vdd vn6 5.000000e-04 Rser=2.5
+C6 vp6 vn6 2.518000e-09
+Rtank6 vp6 vn6 4700.00
+Q6a vp6 b6a vt6 0 2N3904
+Q6b vn6 b6b vt6 0 2N3904
+Cb6a vn6 b6a 1.0000e-08
+Cb6b vp6 b6b 1.0000e-08
+Rb6a vbias b6a 22000.00
+Rb6b vbias b6b 22000.00
+Rtail6 vt6 0 2700.00
+Cshil6 vpump vt6 2.2000e-09
+Ikick6 vp6 vn6 PULSE(0 5.571e-06 0 10n 10n 300n 1)
+Rhp6 vp6 vrefp 8094.44
+Rhn6 vn6 vrefn 8094.44
+* --- Oscillator Spin 7 (h_q=0.497942) ---
+L7a vdd vp7 5.000000e-04 Rser=2.5
+L7b vdd vn7 5.000000e-04 Rser=2.5
+C7 vp7 vn7 2.518000e-09
+Rtank7 vp7 vn7 4700.00
+Q7a vp7 b7a vt7 0 2N3904
+Q7b vn7 b7b vt7 0 2N3904
+Cb7a vn7 b7a 1.0000e-08
+Cb7b vp7 b7b 1.0000e-08
+Rb7a vbias b7a 22000.00
+Rb7b vbias b7b 22000.00
+Rtail7 vt7 0 2700.00
+Cshil7 vpump vt7 2.2000e-09
+Ikick7 vp7 vn7 PULSE(0 -1.042e-05 0 10n 10n 300n 1)
+Rhp7 vp7 vrefp 4856.67
+Rhn7 vn7 vrefn 4856.67
+
+* --- 4-Neighbor Resistive Coupling Network ---
+Rcp_0_1 vp0 vp1 29140.00
+Rcn_0_1 vn0 vn1 29140.00
+Rcp_0_4 vp0 vp4 29140.00
+Rcn_0_4 vn0 vn4 29140.00
+Rcp_1_2 vp1 vp2 29140.00
+Rcn_1_2 vn1 vn2 29140.00
+Rcp_1_5 vp1 vp5 29140.00
+Rcn_1_5 vn1 vn5 29140.00
+Rcp_2_3 vp2 vp3 29140.00
+Rcn_2_3 vn2 vn3 29140.00
+Rcp_2_6 vp2 vp6 29140.00
+Rcn_2_6 vn2 vn6 29140.00
+Rcp_3_7 vp3 vp7 29140.00
+Rcn_3_7 vn3 vn7 29140.00
+Rcp_4_5 vp4 vp5 29140.00
+Rcn_4_5 vn4 vn5 29140.00
+Rcp_5_6 vp5 vp6 29140.00
+Rcn_5_6 vn5 vn6 29140.00
+Rcp_6_7 vp6 vp7 29140.00
+Rcn_6_7 vn6 vn7 29140.00
+
+.model 2N3904 NPN(IS=1E-14 VAF=100 BF=300 IKF=0.4 XTB=1.5 BR=4 CJC=4E-12 CJE=8E-12 RB=20 RC=0.1 RE=0.1 TF=0.35E-9 TR=50E-9)
+.save V(vdd) I(Vdd) V(vrefp) V(vrefn) I(Vrefp) I(Vrefn) V(vpump) I(Bshil) V(vp0) V(vn0) V(vp1) V(vn1) V(vp2) V(vn2) V(vp3) V(vn3) V(vp4) V(vn4) V(vp5) V(vn5) V(vp6) V(vn6) V(vp7) V(vn7)
+.tran 0 500u 0 100n uic
+.meas TRAN P_vdd AVG (-V(vdd)*I(Vdd)) FROM 50u TO 500u
+.meas TRAN P_ref AVG (-V(vrefp)*I(Vrefp)-V(vrefn)*I(Vrefn)) FROM 50u TO 500u
+.meas TRAN P_shil AVG (-V(vpump)*I(Bshil)) FROM 50u TO 500u
+.end

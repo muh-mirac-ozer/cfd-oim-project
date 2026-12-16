@@ -1,0 +1,19 @@
+component,net_a,net_b,value_6bit,role
+Rhp0 / Rhn0,vp0 / vn0,vrefn / vrefp,5024.14 Ohm (E24: 5100),Local field h_0 (solid -1 bias)
+Rhp1 / Rhn1,vp1 / vn1,vrefn / vrefp,4700.00 Ohm (E24: 4700),Local field h_1 (solid -1 bias)
+Rhp2 / Rhn2,vp2 / vn2,vrefn / vrefp,13245.45 Ohm (E24: 13000),Local field h_2 (solid -1 bias)
+Rhp3 / Rhn3,vp3 / vn3,vrefp / vrefn,4856.67 Ohm (E24: 4700),Local field h_3 (fluid +1 bias)
+Rhp4 / Rhn4,vp4 / vn4,vrefn / vrefp,5203.57 Ohm (E24: 5100),Local field h_4 (solid -1 bias)
+Rhp5 / Rhn5,vp5 / vn5,vrefn / vrefp,6070.83 Ohm (E24: 6200),Local field h_5 (solid -1 bias)
+Rhp6 / Rhn6,vp6 / vn6,vrefp / vrefn,8094.44 Ohm (E24: 8200),Local field h_6 (fluid +1 bias)
+Rhp7 / Rhn7,vp7 / vn7,vrefp / vrefn,4856.67 Ohm (E24: 4700),Local field h_7 (fluid +1 bias)
+Rcp_0_1 / Rcn_0_1,vp0 / vn0,vp1 / vn1,29140.00 Ohm (E24: 30000),"Perimeter coupling edge (0,1)"
+Rcp_0_4 / Rcn_0_4,vp0 / vn0,vp4 / vn4,29140.00 Ohm (E24: 30000),"Perimeter coupling edge (0,4)"
+Rcp_1_2 / Rcn_1_2,vp1 / vn1,vp2 / vn2,29140.00 Ohm (E24: 30000),"Perimeter coupling edge (1,2)"
+Rcp_1_5 / Rcn_1_5,vp1 / vn1,vp5 / vn5,29140.00 Ohm (E24: 30000),"Perimeter coupling edge (1,5)"
+Rcp_2_3 / Rcn_2_3,vp2 / vn2,vp3 / vn3,29140.00 Ohm (E24: 30000),"Perimeter coupling edge (2,3)"
+Rcp_2_6 / Rcn_2_6,vp2 / vn2,vp6 / vn6,29140.00 Ohm (E24: 30000),"Perimeter coupling edge (2,6)"
+Rcp_3_7 / Rcn_3_7,vp3 / vn3,vp7 / vn7,29140.00 Ohm (E24: 30000),"Perimeter coupling edge (3,7)"
+Rcp_4_5 / Rcn_4_5,vp4 / vn4,vp5 / vn5,29140.00 Ohm (E24: 30000),"Perimeter coupling edge (4,5)"
+Rcp_5_6 / Rcn_5_6,vp5 / vn5,vp6 / vn6,29140.00 Ohm (E24: 30000),"Perimeter coupling edge (5,6)"
+Rcp_6_7 / Rcn_6_7,vp6 / vn6,vp7 / vn7,29140.00 Ohm (E24: 30000),"Perimeter coupling edge (6,7)"
